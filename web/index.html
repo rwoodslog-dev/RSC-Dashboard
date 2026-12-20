@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSC Dashboard</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#0E0F12; --p:#17191E; --b:#262A31; --t:#F2F3F5; --m:#9AA1AB; --acc:#E10600; --ok:#2fd06b; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--t); font:15px/1.4 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:12px; }
+  h1 { margin:0; font:900 italic 28px "Segoe UI"; } h1 b { color:var(--acc); }
+  .brand { display:flex; align-items:center; gap:12px; } .brand img { width:64px; height:64px; border-radius:12px; background:#000; }
+  .card { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:14px 16px; } .mut { color:var(--m); font-size:13.5px; }
+  .url { font:800 22px "Segoe UI"; color:#fff; }
+  .st { display:inline-block; width:10px; height:10px; border-radius:50%; background:#555; margin-right:6px; } .st.ok { background:var(--ok); }
+  a.btn { display:flex; align-items:center; gap:14px; background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; color:inherit; text-decoration:none; }
+  a.btn .i { font-size:26px; width:34px; text-align:center; } a.btn b { display:block; font-size:17px; } a.btn span { color:var(--m); font-size:13.5px; }
+  a.btn.go { background:var(--acc); border-color:var(--acc); } a.btn.go span { color:#ffe3e1; } a.btn.go b { font:900 italic 22px "Segoe UI"; text-transform:uppercase; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:560px) { .grid { grid-template-columns:1fr; } }
+  .sw { width:52px; height:30px; border-radius:20px; padding:0; position:relative; flex:none; margin-left:auto; background:#1E2127; border:1px solid #30343C; cursor:pointer; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#888; transition:.15s; }
+  .sw.on { background:var(--acc); border-color:var(--acc); } .sw.on::after { left:25px; background:#fff; }
+</style>
+<link rel="stylesheet" href="rsc.css">
+</head>
+<body>
+<main>
+  <div class="brand"><img src="img/rsc_logo_w.png" alt="RSC"><div><h1><b>RSC</b> Dashboard</h1><div class="mut">Lance ton jeu : le dash de ta voiture s'affiche tout seul.</div></div></div>
+  <div class="card"><div><span class="st" id="st"></span><b id="game">En attente d'un jeu…</b> <span class="mut" id="car"></span></div>
+    <div class="mut" style="margin-top:6px">Téléphone (même Wi-Fi) : appli RSC Dashboard ou <b class="url" id="url" style="font-size:16px">…</b></div></div>
+  <a class="btn go" href="live.html"><span class="i">▶</span><div><b>Lancer le dash</b><span>le dash de ta voiture · glisse pour tes autres pages</span></div></a>
+  <div class="grid">
+    <a class="btn" href="hub.html#dashes"><span class="i">🚗</span><div><b>Mes dashs</b><span>choisir, créer, modifier (éditeur)</span></div></a>
+    <a class="btn" href="videos.html"><span class="i">⏺</span><div><b>Capture vidéo / photo</b><span>bouton ⏺ / 📷 en jeu, qualité et fps du jeu</span></div></a>
+    <a class="btn" href="voix.html?kind=ing&amp;mac"><span class="i">🎙</span><div><b>Macros vocales</b><span id="macS">une phrase → des touches du jeu</span></div></a>
+    <a class="btn" href="buttons.html"><span class="i">🎮</span><div><b>Boutons du volant</b><span>changer de page / de dash, touches du jeu</span></div></a>
+  </div>
+  <a class="btn" href="settings.html"><span class="i">⚙</span><div><b>Paramètres</b><span>connexion au PC, écrans, dash en direct, hors-ligne, mises à jour</span></div></a>
+</main>
+<script>/* appli telephone : s'ouvre direct sur le dash (facon SIM Dashboard) ; l'accueil = index.html?home */
+if (window.RSIMNative && !/[?&]home\b/.test(location.search)) location.replace("live.html");</script>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const get = u => fetch(u, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+async function tick() {
+  const [p, s] = await Promise.all([get("api/ping"), get("api/state")]);
+  if (p) $("url").textContent = (p.phoneUrl || location.origin).replace(/^https?:\/\//, "");
+  const f = s && (s.frame || s) || {};
+  $("st").classList.toggle("ok", !!f.connected); $("game").textContent = f.connected ? f.game : "En attente d'un jeu…";
+  $("car").textContent = f.connected ? "· " + (f.car || "") : "";
+}
+async function slow() {
+  const [m, pk] = await Promise.all([get("api/ing"), get("api/pacenotes/pack")]);
+  if (m) $("macS").textContent = m.listening ? "micro à l'écoute" : "micro coupé · une phrase → des touches";
+  if (pk && pk.ok) $("pnS").textContent = "ta voix : " + pk.done + " / " + pk.total + " phrases (" + pk.pct + " %)";
+}
+tick(); setInterval(tick, 2000); slow(); setInterval(slow, 8000);
+</script>
+</body>
+</html>

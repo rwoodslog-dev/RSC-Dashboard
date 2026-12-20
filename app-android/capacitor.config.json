@@ -1,0 +1,16 @@
+{
+  "appId": "com.rallysimcrew.rscdashboard",
+  "appName": "RSC Dashboard",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": [
+      "*"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0b0e12"
+  }
+}

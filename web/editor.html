@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0f">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Éditeur de dash</title>
+<style>
+  :root { --r:#e10600; --bg:#0b0c0f; --p:#14161b; --p2:#1c1f26; --b:#2b2f38; --t:#f2f2f2; --m:#8a909a; --g:#21e05d; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--t); font:14px/1.35 "Titillium Web","Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+  button { font:inherit; color:inherit; background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button.pri { background:var(--r); border-color:var(--r); font-weight:800; }
+  input, select { font:inherit; color:var(--t); background:#0f1115; border:1px solid var(--b); border-radius:6px; padding:6px 8px; width:100%; }
+  header { display:flex; align-items:center; gap:10px; background:linear-gradient(90deg, #8f0d0a, #5a0a08); padding:calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  header .t { flex:1; min-width:0; } header h1 { margin:0; font:italic 900 19px/1.1 "Titillium Web",sans-serif; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header small { color:#f3c5c3; font-size:12.5px; }
+  header button { background:rgba(0,0,0,.25); border:0; font-size:19px; padding:7px 10px; }
+  /* ----- recherche de projet (accueil de l'editeur) ----- */
+  .tabs { display:flex; background:#16181d; border-bottom:1px solid var(--b); overflow-x:auto; }
+  .tabs button { flex:1; border:0; border-radius:0; background:none; padding:13px 10px; color:var(--m); font-weight:800; text-transform:uppercase; letter-spacing:.4px; border-bottom:3px solid transparent; white-space:nowrap; }
+  .tabs button.on { color:var(--t); border-color:var(--r); }
+  .proj { padding:14px; display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+  .pc { background:var(--p); border:1px solid var(--b); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .pc canvas, .pc .ph { width:100%; aspect-ratio:20/9; background:#000; display:block; }
+  .pc .ph { display:flex; align-items:center; justify-content:center; font:italic 900 46px "Titillium Web",sans-serif; color:var(--r);
+    background:repeating-linear-gradient(0deg, transparent 0 23px, #1d2027 23px 24px), repeating-linear-gradient(90deg, #0d0f13 0 23px, #1d2027 23px 24px); }
+  .pc .in { padding:10px 12px; flex:1; display:flex; flex-direction:column; gap:6px; }
+  .pc h3 { margin:0; font:italic 900 18px "Titillium Web",sans-serif; text-transform:uppercase; } .pc p { margin:0; color:var(--m); font-size:13px; }
+  .pc .bt { display:flex; gap:6px; margin-top:auto; } .pc .bt button { flex:1; }
+  .fmt { display:flex; gap:6px; flex-wrap:wrap; } .fmt button.on { border-color:var(--r); background:#2a0f0e; }
+  /* ----- editeur ----- */
+  #ed { display:none; height:calc(100% - 52px); flex-direction:column; }
+  .stage { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:10px 64px 10px 10px; touch-action:none;
+    background:repeating-linear-gradient(0deg, transparent 0 31px, #1b1e25 31px 32px), repeating-linear-gradient(90deg, #0b0c0f 0 31px, #1b1e25 31px 32px); }
+  #cv { max-width:100%; max-height:100%; box-shadow:0 0 0 1px #3a3f48, 0 10px 40px #000; border-radius:4px; background:#000; touch-action:none; }
+  #fs { position:fixed; inset:0; z-index:100; display:none; background:#000 center/cover no-repeat; cursor:pointer; }
+  #fs.on { display:block; } #fs canvas { position:absolute; display:block; }
+  #fsBar { position:absolute; left:50%; top:10px; transform:translateX(-50%); display:flex; gap:6px; background:rgba(0,0,0,.7); border:1px solid #333; border-radius:12px; padding:6px; transition:opacity .4s; z-index:2; }
+  #fsBar button { background:#1E2127; border:1px solid #30343C; border-radius:8px; padding:6px 10px; color:#fff; font-weight:700; font-size:13px; } #fsBar button.on { background:#E10600; border-color:#E10600; }
+  #fs.idle #fsBar { opacity:0; }
+  #cv.tr { background:repeating-conic-gradient(#2a2d33 0 25%, #1b1d22 0 50%) 0 0/24px 24px; }
+  .side { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; }
+  .side button { width:42px; height:42px; border-radius:50%; padding:0; font-size:19px; background:#5b6069; border:0; box-shadow:0 2px 8px #000; }
+  .side .del { background:#d93b30; } .side .sty { background:#6fb31c; }
+  .fab { position:absolute; right:12px; bottom:12px; width:58px; height:58px; border-radius:50%; background:var(--r); border:0; font-size:30px; box-shadow:0 4px 14px #000; }
+  .fabm { position:absolute; right:12px; bottom:80px; display:none; flex-direction:column; align-items:flex-end; gap:8px; }
+  .fabm.on { display:flex; } .fabm button { background:#1e2128; border-radius:22px; padding:10px 16px; font-weight:700; box-shadow:0 2px 10px #000; }
+  .pbar { display:flex; align-items:center; justify-content:center; gap:10px; padding:6px; background:#101216; border-top:1px solid var(--b); }
+  .pbar .dots { display:flex; gap:6px; } .pbar .dots i { width:9px; height:9px; border-radius:50%; background:#3a3f48; cursor:pointer; } .pbar .dots i.on { background:var(--r); }
+  /* panneaux (catalogue, style, calques, menu) */
+  .sheet { position:fixed; left:0; right:0; bottom:0; max-height:72vh; background:#101216; border-top:2px solid var(--r); border-radius:14px 14px 0 0; z-index:20;
+    display:none; flex-direction:column; box-shadow:0 -10px 40px #000; } .sheet.on { display:flex; }
+  .sheet .sh { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--b); }
+  .sheet .sh b { flex:1; font:italic 900 17px "Titillium Web",sans-serif; text-transform:uppercase; } .sheet .sb { overflow:auto; padding:12px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .cat { display:flex; gap:0; min-height:0; flex:1; } .cat .cl { width:74px; flex:none; overflow:auto; border-right:1px solid var(--b); }
+  .cat .cl button { display:block; width:100%; border:0; border-radius:0; background:none; padding:10px 4px; font-size:11px; color:var(--m); text-align:center; }
+  .cat .cl button span { display:block; font-size:22px; } .cat .cl button.on { color:var(--t); background:#1c1f26; box-shadow:inset 3px 0 0 var(--r); }
+  .cat .ci { flex:1; overflow:auto; padding:10px; display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; align-content:start; }
+  .cat .ci button { padding:6px; display:flex; flex-direction:column; gap:4px; text-align:left; font-size:12.5px; }
+  .cat .ci canvas { width:100%; height:74px; background:#000; border-radius:4px; }
+  .props { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px 10px; }
+  .props label { font-size:12px; color:var(--m); display:flex; flex-direction:column; gap:3px; }
+  .props label.cb { flex-direction:row; align-items:center; gap:6px; color:var(--t); } .props label.cb input { width:auto; }
+  .lay div { display:flex; align-items:center; gap:6px; padding:7px 8px; border:1px solid var(--b); border-radius:8px; margin-bottom:6px; cursor:pointer; }
+  .lay div.on { border-color:var(--r); background:#2a0f0e; } .lay div span { flex:1; }
+  .menu button { display:block; width:100%; text-align:left; margin-bottom:6px; padding:12px 14px; }
+  .stage.drop::after { content:"Lâche l'image ici"; position:absolute; inset:10px; border:3px dashed var(--r); border-radius:12px; display:flex; align-items:center; justify-content:center;
+    font:italic 900 26px "Titillium Web",sans-serif; color:#fff; background:rgba(225,6,0,.12); pointer-events:none; }
+  .props .img { grid-column:1/-1; display:flex; gap:10px; align-items:center; } .props .img img { max-height:70px; max-width:160px; background:#000; border-radius:4px; }
+  /* ----- mode telephone facon SIM Dashboard : le dash en plein ecran (memes proportions que sur le dash), barre par-dessus, grille, boutons ronds a cote de l'element ----- */
+  body.sd { overflow:hidden; }
+  body.sd header { position:fixed; left:0; right:0; top:0; z-index:15; height:44px; padding:0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); gap:4px;
+    background:linear-gradient(100deg, #e10600 0 46px, #000 46px 50px, #e10600 50px 56px, transparent 56px), repeating-linear-gradient(115deg, #ffffff06 0 2px, transparent 2px 8px), linear-gradient(180deg, #1b1b1bee, #070707ee);
+    border-bottom:2px solid #e10600; }
+  body.sd header h1 { font-size:16px; letter-spacing:.05em; } body.sd header small { color:#bbb; font-size:11.5px; }
+  body.sd header button { background:none; width:40px; height:40px; padding:0; font-size:19px; border-radius:8px; } body.sd header #hBack { width:46px; }
+  body.sd header button:active { background:#e1060055; }
+  body.sd #ed { position:fixed; inset:0; height:auto; z-index:1; }
+  body.sd .stage { padding:0; background:#000; }
+  body.sd #cv { width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; box-shadow:none; }
+  /* iPhone (pas de vrai verrou) : telephone en portrait -> tout l'editeur tourne de 90° et reste en paysage */
+  html.rot90 body { position:fixed; top:0; left:0; width:var(--rw); height:var(--rh); transform-origin:0 0; transform:translateX(100vw) rotate(90deg); overflow:hidden; }
+  html.rot90 body.sd #cv { width:var(--rw); height:var(--rh); }
+  body.sd .pbar { position:fixed; left:50%; bottom:6px; transform:translateX(-50%); background:#000b; border:1px solid #2a2a2a; border-radius:22px; padding:3px 6px; z-index:12; }
+  body.sd .pbar button { background:none; border:0; padding:4px 10px; }
+  body.sd .fab { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:14px; z-index:12; }
+  body.sd .fabm { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:82px; z-index:12; }
+  body.sd .side { position:fixed; top:calc(50% + 22px); transform:translateY(-50%); bottom:auto; z-index:12; gap:6px; }
+  body.sd .side #sDup, body.sd .side #sTop, body.sd .side #sBot { display:none; } #bDup { display:none; } body.sd #bDup.on { display:inline-block; }
+  body.sd.nobarE header { display:none; }
+  body.sd.hasSel .fab, body.sd.hasSel .fabm { display:none; }
+  body.sd .side button { width:42px; height:42px; background:#bdbdbd; color:#222; font-size:18px; }
+  body.sd .side .del { background:#e53935; color:#fff; } body.sd .side .sty { background:#7cc21b; color:#fff; }
+  body.sd .side #sCol { width:58px; height:58px; margin-left:-7px; background:#9e9e9e; color:#fff; font-size:22px; }
+  body.sd .side.col button:not(#sCol) { display:none; }
+  #rotDlg { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30; background:#111; border:1px solid #2a2a2a; border-top:2px solid #e10600; border-radius:10px;
+    padding:16px 18px; width:min(300px, 90vw); display:none; text-align:center; box-shadow:0 10px 40px #000; } #rotDlg.on { display:block; }
+  #rotDlg .rv { font:800 40px Rajdhani,"Titillium Web",sans-serif; margin:4px 0 8px; } #rotDlg input { padding:0; }
+  #rotDlg .q { display:flex; gap:6px; justify-content:center; margin:10px 0; } #rotDlg .q button { padding:6px 10px; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1e2128; border:1px solid var(--b); padding:10px 16px; border-radius:8px; display:none; z-index:40; }
+</style>
+<link rel="stylesheet" href="rsc.css">
+</head>
+<body>
+<header>
+  <button id="hBack" title="Retour">←</button>
+  <div class="t"><h1 id="hT">Éditeur de dash</h1><small id="hS">Crée ou modifie un dash</small></div>
+  <span id="hAct" style="display:none;gap:6px">
+    <button id="bUndo" title="Annuler (Ctrl+Z)">↶</button><button id="bDup" title="Dupliquer l'élément">⧉</button><button id="bLay" title="Calques">◫</button><button id="bFull" title="Plein écran : rendu final (Échap pour revenir)">⛶</button><button id="bSave" title="Enregistrer">✓</button><button id="bMenu" title="Menu">⋮</button></span>
+</header>
+
+<div id="home">
+  <div class="tabs"><button data-t="new" class="on">Nouveau</button><button data-t="mine">Mes dashs</button><button data-t="tpl">Modèles</button></div>
+  <div class="proj" id="proj"></div>
+</div>
+
+<div id="ed">
+  <div class="stage" id="stage">
+    <canvas id="cv" width="1000" height="450"></canvas>
+    <div class="side" id="side" style="display:none">
+      <button class="del" id="sDel" title="Supprimer">🗑</button><button class="sty" id="sSty" title="Style / réglages">🎨</button>
+      <button id="sDup" title="Dupliquer">⧉</button><button id="sBig" title="Agrandir">⤢</button><button id="sSmall" title="Réduire">⤡</button><button id="sTop" title="Mettre devant (calque au-dessus)">⬆</button><button id="sBot" title="Mettre derrière (calque en dessous)">⬇</button><button id="sRot" title="Rotation">⟳</button><button id="sCol" title="Replier / déplier">▬</button>
+    </div>
+    <div class="fabm" id="fabm"><button id="fImg">📷 Image de la galerie</button><button id="fAdd">🧩 Ajouter un élément</button><button id="fPage">📄 Ajouter une page</button></div>
+    <button class="fab" id="fab">＋</button>
+  </div>
+  <div class="pbar"><button id="pPrev">◀</button><div class="dots" id="dots"></div><span id="pN" style="color:var(--m);font-size:13px"></span><button id="pNext">▶</button></div>
+</div>
+
+<div class="sheet" id="shCat"><div class="sh"><b>Ajouter un élément</b><button data-close>✕</button></div><div class="cat"><div class="cl" id="cl"></div><div class="ci" id="ci"></div></div></div>
+<div class="sheet" id="shSty"><div class="sh"><b id="styT">Réglages</b><button data-close>✕</button></div><div class="sb"><div class="props" id="props"></div></div></div>
+<div class="sheet" id="shLay"><div class="sh"><b>Calques de la page</b><button data-close>✕</button></div><div class="sb lay" id="lay"></div></div>
+<div class="sheet" id="shOv"><div class="sh"><b>🖥 Dashs affichés sur l'écran du PC</b><button data-close>✕</button></div><div class="sb" id="ovl"></div></div>
+<div class="sheet" id="shMenu"><div class="sh"><b>Menu</b><button data-close>✕</button></div><div class="sb menu" id="menu"></div></div>
+<div id="toast"></div>
+<div id="rotDlg"><b>Rotation</b><div class="rv" id="rotV">0°</div><input type="range" id="rotR" min="0" max="359" step="1" value="0">
+  <div class="q"><button data-rq="0">0°</button><button data-rq="90">90°</button><button data-rq="180">180°</button><button data-rq="270">270°</button></div>
+  <button class="pri" id="rotOk" style="width:100%">OK</button></div>
+
+<div id="fs"><canvas id="fsC"></canvas><div id="fsBar"><button data-fb="">Noir</button><button data-fb="ss-sec.jpg">Circuit</button><button data-fb="circuit-nuit.jpg">Nuit</button><button data-fb="ss-terre.jpg">Rallye terre</button><button data-fb="ss-neige.jpg">Neige</button><button data-fb="custom" id="fsMine">🖼 Mon image…</button><input type="file" id="fsFile" accept="image/*" hidden><button data-fb="game" id="fsGame" title="Dernière capture faite par RSIM (« ingénieur, capture d'écran » en jeu)">📸 Capture du jeu</button><button id="fsSnap" title="RSIM capture l'écran dans 10 s : retourne dans le jeu">⏱ Capturer dans 10 s</button>
+  <button id="fsFit">Ajusté</button><button id="fsX">✕ Quitter (Échap)</button></div></div>
+<script src="api.js"></script>
+<script src="rsim.js"></script>
+<script src="rsim_plus.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2000); };
+const post = (u, b) => fetch(u, { method: "POST", body: JSON.stringify(b || {}) }).then(r => r.json());
+const uid = () => Math.random().toString(36).slice(2, 8);
+if (RSIMC.loadFonts) RSIMC.loadFonts();
+/* donnees de demo pour l'apercu (meme chose que le panneau Dash) */
+const SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, rpmPct: 87, speed: 187, throttle: 1, brake: 0, clutch: 0, fuel: 42.6, fuelCap: 100, fuelPerLap: 3.1, fuelLaps: 13.7,
+  tc: 3, abs: 2, map: 1, bb: 52.4, limiter: false, lights: true, water: 91, oil: 104, turbo: 1.42, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.70],
+  brakeT: [450, 460, 380, 390], tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400,
+  car: "Ma voiture", game: "AC Rally", page: 0, pn: { d: 4300, len: 9800, next: [{ t: "droite 4", in: 80 }, { t: "gauche 3 serre", in: 160 }] } };
+const FORMATS = [["Téléphone 20:9", 1000, 450], ["Écran 16:9", 1600, 900], ["Tablette 4:3", 1200, 900], ["Téléphone portrait", 450, 1000], ["Tablette portrait", 900, 1200],
+  ["Overlay plein écran (1920×1080)", 1920, 1080], ["Overlay petit (400×200)", 400, 200]];
+let SAVED = "", D = null, PG = 0, SEL = null, HIST = [], FMT = 0, LIST = [];
+const Q = new URLSearchParams(location.search);
+
+/* ===================== recherche de projet (accueil) ===================== */
+let TAB = "new";
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { TAB = b.dataset.t; document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b)); home(); });
+async function loadList() {
+  try { const l = await (await fetch("api/dashboards", { cache: "no-store" })).json();
+    LIST = (await Promise.all(l.map(async x => { try { return await (await fetch("api/dashboard?id=" + encodeURIComponent(x.id))).json(); } catch (e) { return null; } }))).filter(Boolean);
+  } catch (e) { LIST = []; }
+}
+const isBox = d => d.category === "Button box" || /^(bb|bbg)_/.test(d.id || "");
+const isTpl = d => /^(bb|bbg|multi)_/.test(d.id || "") || d.tpl;
+async function home() {
+  document.body.classList.remove("sd");
+  $("home").style.display = ""; $("ed").style.display = "none"; $("hAct").style.display = "none";
+  $("hT").textContent = "Éditeur de dash"; $("hS").textContent = "Crée ou modifie un dash";
+  const P = $("proj");
+  if (TAB === "new") {
+    P.innerHTML = `<div class="pc"><div class="ph">＋</div><div class="in"><h3>Nouveau dash</h3><p>Pars d'un écran vide et ajoute tes éléments : rapport, LEDs, vitesse, temps, pneus, boutons…</p>
+      <div class="fmt">${FORMATS.map((f, i) => `<button data-f="${i}" class="${i === FMT ? "on" : ""}">${f[0]}</button>`).join("")}</div>
+      <input id="nName" placeholder="Nom (ex : Mon dash rallye)" maxlength="40"><div class="bt"><button class="pri" id="nGo">Créer</button></div></div></div>
+      <div class="pc"><div class="ph" style="font-size:30px">MODÈLES</div><div class="in"><h3>Partir d'un modèle</h3><p>Copie un dash ou une button box existant puis modifie-le.</p>
+      <div class="bt"><button id="nTpl">Voir les modèles</button></div></div></div>`;
+    P.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { FMT = +b.dataset.f; home(); });
+    $("nGo").onclick = () => { const f = FORMATS[FMT]; const ov = /^Overlay/.test(f[0]);
+      open(Object.assign({ id: "dash_" + uid(), name: $("nName").value.trim() || (ov ? "Mon overlay" : "Mon dash"), w: f[1], h: f[2], bg: ov ? "rgba(0,0,0,0)" : "#000000", match: [], pages: [{ widgets: [] }] }, ov ? { category: "Overlay" } : {})); };
+    $("nTpl").onclick = () => document.querySelector('.tabs [data-t="tpl"]').click();
+    return;
+  }
+  if (!LIST.length) await loadList();
+  const L = LIST.filter(d => TAB === "tpl" ? true : !isTpl(d));
+  P.innerHTML = L.length ? L.map((d, i) => `<div class="pc"><canvas data-th="${i}" width="${d.w || 1000}" height="${d.h || 450}" style="aspect-ratio:${d.w || 1000}/${d.h || 450}"></canvas>
+      <div class="in"><h3>${esc(d.name || d.id)}</h3><p>${isBox(d) ? "Button box · " : ""}${(d.pages || []).length} page(s) · ${d.w || 1000}×${d.h || 450}</p>
+      <div class="bt">${TAB === "mine" ? `<button class="pri" data-ed="${i}">✏ Modifier</button>` : ""}<button data-cp="${i}">⧉ Copier</button></div></div></div>`).join("")
+    : `<p style="color:var(--m);padding:10px">${TAB === "mine" ? "Aucun dash perso pour l'instant : crée-en un dans « Nouveau »." : "Aucun modèle."}</p>`;
+  P.querySelectorAll("[data-th]").forEach(cv => { const d = L[+cv.dataset.th]; try { RSIMC.draw(cv.getContext("2d"), JSON.parse(JSON.stringify(SAMPLE)), d, 0, 1); } catch (e) {} });
+  P.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => open(JSON.parse(JSON.stringify(L[+b.dataset.ed]))));
+  P.querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { const d = JSON.parse(JSON.stringify(L[+b.dataset.cp])); d.id = "dash_" + uid(); d.name = (d.name || "Dash") + " (copie)"; delete d.tpl; open(d); });
+}
+
+/* ===================== editeur ===================== */
+const cv = $("cv"), cx = cv.getContext("2d");
+const page = () => D.pages[PG] || (D.pages[PG] = { widgets: [] });
+/* telephone : edition facon SIM Dashboard, au format exact de l'ecran du dash (meme calcul que le dash en direct) */
+const SDM = () => new URLSearchParams(location.search).get("back") === "live" || matchMedia("(pointer:coarse)").matches;
+const KEEP_SHAPE = w => ["knob", "lamp", "stick", "leds", "gear7", "image", "arcbar", "laptimer", "dial"].includes(w.type)
+  || (w.type === "button" && ["start", "push", "shift", "round"].includes(w.style)) || w.type === "switch" || Math.abs(w.w / (w.h || 1) - 1) < 0.18;
+function toScreen(dsh) {
+  if (dsh.type === "multi") return false;
+  let sw = Math.max(innerWidth, innerHeight), sh = Math.min(innerWidth, innerHeight);
+  try { const a = JSON.parse(localStorage.getItem("dashArea") || "null"); if (a && a[0] > 0 && a[1] > 0) { sw = Math.max(a[0], a[1]); sh = Math.min(a[0], a[1]); } } catch (e) {}   // zone reelle du dash en direct (iPhone : barres de Safari)
+  const W = dsh.w || 1600, H = dsh.h || 900; if (H > W) return false;
+  const TH = Math.round(W * sh / sw), k = TH / H; if (Math.abs(k - 1) < 0.06) return false;
+  (dsh.pages || []).forEach(p => (p.widgets || []).forEach(w => {
+    if (w.y === undefined || w.h === undefined) return;
+    if (w.type === "panel" && w.y <= 2 && w.h >= H - 4) { w.h = TH; return; }
+    const cy = (w.y + w.h / 2) * k; if (!KEEP_SHAPE(w)) w.h = Math.round(w.h * k); w.y = Math.round(cy - w.h / 2); }));
+  dsh.h = TH; cv.width = W; cv.height = TH; return true;
+}
+let ROT = false;
+function edRot() {                                   /* verrou paysage de l'editeur quand le telephone ne sait pas se verrouiller (iPhone) */
+  const want = SDM() && !window.RSIMNative && (localStorage.getItem("orient") || "landscape-primary") !== "off" && innerHeight > innerWidth;
+  ROT = want; const de = document.documentElement;
+  de.classList.toggle("rot90", want);
+  de.style.setProperty("--rw", innerHeight + "px"); de.style.setProperty("--rh", innerWidth + "px");
+}
+addEventListener("resize", edRot); addEventListener("orientationchange", () => setTimeout(edRot, 60)); addEventListener("load", edRot); edRot();
+function lockLand() { try { const o = localStorage.getItem("orient") || "landscape-primary"; if (o !== "off" && window.RSIMNative && RSIMNative.orient) RSIMNative.orient(o); } catch (e) {} }
+if (SDM()) { addEventListener("load", () => setTimeout(lockLand, 50)); }
+function open(d) {
+  D = d; D.pages = D.pages && D.pages.length ? D.pages : [{ widgets: [] }]; PG = 0; SEL = null; HIST = [];
+  D.pages.forEach(p => (p.widgets || (p.widgets = [])).forEach(w => w.id = w.id || uid())); SAVED = JSON.stringify(D);
+  document.body.classList.toggle("sd", SDM());
+  if (SDM() && toScreen(D)) setTimeout(() => toast("Dash mis au format de ton écran : enregistre (✓) pour le garder"), 400);
+  cv.width = D.w || 1000; cv.height = D.h || 450;
+  $("home").style.display = "none"; $("ed").style.display = "flex"; $("hAct").style.display = "inline-flex";
+  $("hT").textContent = D.name || "Mon dash"; $("hS").textContent = (D.w || 1000) + "×" + (D.h || 450) + " · touche un élément pour le régler";
+  history.replaceState(null, "", "editor.html?id=" + encodeURIComponent(D.id) + (Q.get("back") ? "&back=" + Q.get("back") : "")); ui();
+}
+const snap = (D_) => HIST.push(JSON.stringify(D_ || D)) > 40 && HIST.shift();
+function ui() {
+  $("side").style.display = SEL ? "flex" : "none"; $("bDup").classList.toggle("on", !!SEL); document.body.classList.toggle("hasSel", !!SEL);
+  $("dots").innerHTML = D.pages.map((p, i) => `<i class="${i === PG ? "on" : ""}" data-p="${i}" title="Page ${i + 1}"></i>`).join("");
+  $("dots").querySelectorAll("[data-p]").forEach(i => i.onclick = () => { PG = +i.dataset.p; SEL = null; ui(); });
+  $("pN").textContent = "Page " + (PG + 1) + " / " + D.pages.length;
+}
+function frame(ts) {
+  if (D) {
+    const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG; d.pn.d = (ts * 0.35) % 9800;   /* la speciale avance dans l'apercu */
+    const trn = /rgba\([^)]*,\s*0\)|transparent/.test(String((D.pages[PG] || {}).bg || D.bg || "")); cx.canvas.classList.toggle("tr", trn);   /* overlay : fond transparent (damier) */
+    if (trn) cx.clearRect(0, 0, cx.canvas.width, cx.canvas.height);
+    try { RSIMC.draw(cx, d, D, PG, ts / 1000); } catch (e) {}
+    if (document.body.classList.contains("sd")) {          /* grille de reperes (croix) facon SIM Dashboard */
+      const st = 40, W = cv.width, H = cv.height, a = 5; cx.save(); cx.strokeStyle = "rgba(255,255,255,.16)"; cx.lineWidth = 1.2; cx.beginPath();
+      for (let x = st; x < W; x += st) for (let y = st; y < H; y += st) { cx.moveTo(x - a, y); cx.lineTo(x + a, y); cx.moveTo(x, y - a); cx.lineTo(x, y + a); }
+      cx.stroke(); cx.restore(); }
+    const w = SEL && page().widgets.find(x => x.id === SEL);
+    if (document.body.classList.contains("sd")) { const sd = $("side"), left = w && (w.x + w.w / 2) > (D.w || 1000) / 2;      /* boutons du cote oppose a l'element */
+      sd.style.left = left ? "max(12px, env(safe-area-inset-left))" : "auto"; sd.style.right = left ? "auto" : "max(12px, env(safe-area-inset-right))"; }
+    if (w) { cx.save(); if (+w.rot) { const ox = w.x + w.w / 2, oy = w.y + w.h / 2; cx.translate(ox, oy); cx.rotate(+w.rot * Math.PI / 180); cx.translate(-ox, -oy); }
+      cx.strokeStyle = "#e10600"; cx.lineWidth = Math.max(2, cv.width / 400); cx.setLineDash([10, 6]); cx.strokeRect(w.x, w.y, w.w, w.h);
+      cx.setLineDash([]); cx.fillStyle = "#e10600"; [[w.x, w.y], [w.x + w.w, w.y], [w.x, w.y + w.h], [w.x + w.w, w.y + w.h]].forEach(([x, y]) => cx.fillRect(x - 6, y - 6, 12, 12)); cx.restore();
+      if (w.type === "rpmflex" && w.shape === "custom" && RSIMC.rpmHandles) { const R0 = hR(); cx.save();               /* poignees : blanches = bord exterieur, grises = bord interieur */
+        RSIMC.rpmHandles(w).forEach(([x, y, k, n]) => { cx.beginPath(); cx.arc(x, y, R0, 0, Math.PI * 2); cx.fillStyle = k === "o" ? "#ffffff" : "#8a8f96"; cx.fill();
+          cx.lineWidth = 3; cx.strokeStyle = "#111"; cx.stroke(); cx.fillStyle = "#111"; cx.font = `600 ${Math.round(R0 * 1.05)}px Roboto, Arial`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(n + 1, x, y + 1); });
+        cx.restore(); } }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+/* toucher : choisir / deplacer ; poignee de coin = redimensionner */
+const hR = () => Math.max(16, cv.width / 48);         /* taille des poignees de la courbe libre */
+const toC = e => {
+  if (ROT) {                                         /* editeur tourne : on repasse le point ecran dans le repere de la toile */
+    const bx = e.clientY, by = innerWidth - e.clientX; let el = cv, ox = 0, oy = 0;
+    while (el && el !== document.body) { ox += el.offsetLeft; oy += el.offsetTop; el = el.offsetParent; }
+    return [(bx - ox) * cv.width / cv.clientWidth, (by - oy) * cv.height / cv.clientHeight];
+  }
+  const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+let drag = null, TAP0 = null, PICK0 = null;
+cv.onpointerdown = e => {
+  if (!D) return; const [x, y] = toC(e), ws = page().widgets, g = Math.max(14, cv.width / 60);
+  const s = SEL && ws.find(w => w.id === SEL);
+  const L = (w) => RSIMC.local ? RSIMC.local(w, x, y) : [x, y], IN = w => { const [a, b] = L(w); return a >= w.x && a <= w.x + w.w && b >= w.y && b <= w.y + w.h; };
+  if (s && s.type === "rpmflex" && s.shape === "custom" && RSIMC.rpmHandles) {          /* poignee de la courbe libre sous le doigt */
+    const hh = RSIMC.rpmHandles(s).map(h => [h, Math.hypot(h[0] - x, h[1] - y)]).filter(a => a[1] < hR() * 1.6).sort((a, b) => a[1] - b[1])[0];
+    if (hh) { snap(); drag = { w: s, mode: "pt", k: hh[0][2], n: hh[0][3] }; cv.setPointerCapture(e.pointerId); return; } }
+  if (s) { const [lx, ly] = L(s); if (Math.abs(lx - (s.x + s.w)) < g && Math.abs(ly - (s.y + s.h)) < g) { snap(); drag = { w: s, mode: "size", x, y, w0: s.w, h0: s.h }; cv.setPointerCapture(e.pointerId); return; } }
+  /* element touche : le plus petit sous le doigt, meme s'il est dessous dans les calques ; re-toucher au meme endroit = l'element suivant en dessous */
+  const hits = ws.filter((w, i) => IN(w) && !(w.type === "panel" && i === 0 && ws.length > 1 && ws.slice(1).some(IN))).sort((a, b) => a.w * a.h - b.w * b.h);
+  const now = performance.now(), dbl = TAP0 && now - TAP0.t < 320 && Math.hypot(e.clientX - TAP0.x, e.clientY - TAP0.y) < 40;
+  TAP0 = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
+  if (dbl && document.body.classList.contains("sd")) { document.body.classList.toggle("nobarE"); return; }       /* double appui : cache / remet le bandeau */
+  const again = !!(s && hits.includes(s));                 /* deja choisi : on le garde (pour le deplacer) ; simple appui sans bouger = element suivant dessous */
+  const hitW = again ? s : hits[0] || null;
+  PICK0 = again && hits.length > 1 ? hits[(hits.indexOf(s) + 1) % hits.length] : null;
+  SEL = hitW ? hitW.id : null; ui();
+  if (hitW) { snap(); drag = { w: hitW, mode: "move", x, y, x0: hitW.x, y0: hitW.y, moved: false }; cv.setPointerCapture(e.pointerId); }
+};
+cv.onpointermove = e => { if (!drag) return; const [x, y] = toC(e), w = drag.w, st = 5;
+  if (drag.mode === "move" && !drag.moved && Math.hypot(x - drag.x, y - drag.y) < 12) return;     /* petit tremblement du doigt = appui, pas un deplacement */
+  if (drag.mode === "pt") { const arr = drag.k === "o" ? w.pts : w.pin, cl = v => Math.max(-0.5, Math.min(1.5, v));
+    arr[drag.n * 2] = Math.round(cl((x - w.x) / w.w) * 1000) / 1000; arr[drag.n * 2 + 1] = Math.round(cl((y - w.y) / w.h) * 1000) / 1000; return; }
+  if (drag.mode === "move") { w.x = Math.round((drag.x0 + x - drag.x) / st) * st; w.y = Math.round((drag.y0 + y - drag.y) / st) * st; drag.moved = true; }
+  else { const a = -(+w.rot || 0) * Math.PI / 180, dx = x - drag.x, dy = y - drag.y, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    w.w = Math.max(20, Math.round((drag.w0 + lx) / st) * st); w.h = Math.max(14, Math.round((drag.h0 + ly) / st) * st); } };
+cv.onpointerup = cv.onpointercancel = e => { const tap = drag && drag.mode === "move" && !drag.moved;
+  if (tap) HIST.pop(); drag = null;
+  if (tap && e.type === "pointerup" && PICK0) { SEL = PICK0.id; PICK0 = null; ui(); } };
+addEventListener("keydown", e => { if (!D || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  const w = SEL && page().widgets.find(x => x.id === SEL);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+  if (!w) return; const st = e.shiftKey ? 20 : 5;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("sDel").click(); }
+  const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+  if (mv) { e.preventDefault(); snap(); w.x += mv[0]; w.y += mv[1]; } });
+function undo() { const s = HIST.pop(); if (!s) return toast("Rien à annuler"); const id = D.id; D = JSON.parse(s); D.id = id; if (PG >= D.pages.length) PG = 0; SEL = null; ui(); }
+$("bUndo").onclick = undo;
+/* barre laterale de l'element choisi */
+const cur = () => SEL && page().widgets.find(x => x.id === SEL);
+$("sDel").onclick = () => { snap(); page().widgets = page().widgets.filter(w => w.id !== SEL); SEL = null; ui(); };
+$("sDup").onclick = () => { const w = cur(); if (!w) return; snap(); const n = JSON.parse(JSON.stringify(w)); n.id = uid(); n.x += 20; n.y += 20; page().widgets.push(n); SEL = n.id; ui(); };
+const scale = k => { const w = cur(); if (!w) return; snap(); const cxm = w.x + w.w / 2, cym = w.y + w.h / 2; w.w = Math.round(w.w * k); w.h = Math.round(w.h * k);
+  w.x = Math.round(cxm - w.w / 2); w.y = Math.round(cym - w.h / 2); if (w.size) w.size = Math.round(w.size * k); };
+$("sBig").onclick = () => scale(1.1); $("sSmall").onclick = () => scale(1 / 1.1);
+$("sTop").onclick = () => { const w = cur(); if (!w) return; snap(); page().widgets = page().widgets.filter(x => x !== w).concat(w); };
+$("sBot").onclick = () => { const w = cur(); if (!w) return; snap(); const ws = page().widgets, i = ws.indexOf(w); if (i > 0) { ws.splice(i, 1); ws.splice(i - 1, 0, w); } };   /* un cran vers l'arriere */
+$("sSty").onclick = () => style();
+$("sRot").onclick = () => { const w = cur(); if (!w) return; snap(); $("rotR").value = +w.rot || 0; $("rotV").textContent = (+w.rot || 0) + "°"; $("rotDlg").classList.add("on"); };
+const rotSet = v => { const w = cur(); if (!w) return; v = ((Math.round(+v) % 360) + 360) % 360; if (v) w.rot = v; else delete w.rot; $("rotR").value = v; $("rotV").textContent = v + "°"; };
+$("rotR").oninput = e => rotSet(e.target.value);
+document.querySelectorAll("[data-rq]").forEach(b => b.onclick = () => rotSet(b.dataset.rq));
+$("rotOk").onclick = () => $("rotDlg").classList.remove("on");
+$("bDup").onclick = () => $("sDup").click();
+$("sCol").onclick = () => { const c = $("side").classList.toggle("col"); $("sCol").textContent = c ? "✏" : "▬"; };
+/* bouton + */
+$("fab").onclick = () => $("fabm").classList.toggle("on");
+$("fAdd").onclick = () => { $("fabm").classList.remove("on"); catalog(); };
+$("fImg").onclick = () => { $("fabm").classList.remove("on"); pickFile(null, f => dropImage(f)); };   /* telephone : galerie native */
+$("fPage").onclick = () => { $("fabm").classList.remove("on"); snap(); D.pages.push({ widgets: [] }); PG = D.pages.length - 1; SEL = null; ui(); toast("Page " + (PG + 1) + " ajoutée"); };
+$("pPrev").onclick = () => { PG = (PG + D.pages.length - 1) % D.pages.length; SEL = null; ui(); };
+$("pNext").onclick = () => { PG = (PG + 1) % D.pages.length; SEL = null; ui(); };
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".sheet").classList.remove("on"));
+const sheet = id => { document.querySelectorAll(".sheet").forEach(s => s.classList.toggle("on", s.id === id)); };
+/* catalogue d'elements (categories facon SimDashboard) */
+let CATI = 0;
+function newWidget(type, extra) {
+  const w = Object.assign({ id: uid(), type }, JSON.parse(JSON.stringify((RSIMC.DEFAULTS || {})[type] || { w: 200, h: 80 })), JSON.parse(JSON.stringify(extra || {})));
+  w.w = w.w || 200; w.h = w.h || 80;
+  if ((RSIMC.FULLW || []).includes(type) && D) { w.x = 0; w.y = 0; w.w = D.w || 1000; w.h = D.h || 450; }      /* d01 : fond reactif = toute la page */
+  if (w.x == null) w.x = Math.round(((D ? D.w || 1000 : 1000) - w.w) / 2); if (w.y == null) w.y = Math.round(((D ? D.h || 450 : 450) - w.h) / 2);
+  return w;
+}
+function catalog() {
+  const C = RSIMC.CATALOG || [];
+  $("cl").innerHTML = C.map((c, i) => `<button data-c="${i}" class="${i === CATI ? "on" : ""}"><span>${c[1]}</span>${esc(c[0])}</button>`).join("");
+  $("cl").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { CATI = +b.dataset.c; catalog.q = ""; catalog(); });
+  const all = (C[CATI] || [])[2] || [], big = all.length > 40, q = big ? (catalog.q || "").toLowerCase() : "";
+  const items = q ? all.filter(it => String(it[0]).toLowerCase().includes(q)) : all;
+  $("ci").innerHTML = (big ? `<input id="ciQ" type="search" placeholder="Chercher (ex : audi, lancia, red bull)…" value="${esc(catalog.q || "")}" style="grid-column:1/-1;padding:10px;border-radius:10px;border:1px solid #2a2e36;background:#111318;color:#fff">` : "") +
+    items.map((it, i) => it[1] === "image" && it[2] && it[2].src
+      ? `<button data-i="${i}"><img src="${esc(RSIMC.imgSrc ? RSIMC.imgSrc(it[2].src) : it[2].src)}" loading="lazy" alt="" style="width:100%;height:110px;object-fit:contain;background:#000;display:block">${esc(it[0])}</button>`
+      : `<button data-i="${i}"><canvas width="300" height="150"></canvas>${esc(it[0])}</button>`).join("");
+  if (big) { const qi = $("ciQ"); qi.oninput = () => { catalog.q = qi.value; clearTimeout(catalog.t); catalog.t = setTimeout(() => { catalog(); const n = $("ciQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); }; }
+  $("ci").querySelectorAll("[data-i]").forEach(b => { const it = items[+b.dataset.i], w = newWidget(it[1], it[2]), cv = b.querySelector("canvas");
+    if (!cv) { b.onclick = () => { snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; return; }
+    const c = cv.getContext("2d");
+    const paint = () => { const k = Math.min(280 / w.w, 130 / w.h, 1.5); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#000"; c.fillRect(0, 0, 300, 150); c.save(); c.translate((300 - w.w * k) / 2, (150 - w.h * k) / 2); c.scale(k, k);
+      try { RSIMC.drawWidget(c, Object.assign({}, w, { x: 0, y: 0 }), JSON.parse(JSON.stringify(SAMPLE)), 1); } catch (e) {} c.restore(); };
+    paint();
+    if (it[1] === "dashref" && it[2] && it[2].family) { setTimeout(paint, 900); setTimeout(paint, 2500); }     /* dashs SimHub : leur dessin arrive apres chargement */
+    if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) RSIMC.loadDash(it[2].dash).then(D => { if (D) { w.h = Math.round(w.w * (D.h || 450) / (D.w || 1000)); paint(); } });   /* apercu du dash quand il est charge */
+    if (it[1] === "image" && !(it[2] && it[2].src)) { b.onclick = () => { sheet(null); pickFile(null, f => dropImage(f)); }; return; }   /* « Ton image » : galerie / fichier tout de suite */
+    b.onclick = async () => { if (it[1] === "dashref" && it[2] && it[2].dash && RSIMC.loadDash) { const D = await RSIMC.loadDash(it[2].dash); if (D) it[2] = Object.assign({}, it[2], { h: Math.round((it[2].w || 500) * (D.h || 450) / (D.w || 1000)) }); }
+      snap(); const n = newWidget(it[1], it[2]); page().widgets.push(n); SEL = n.id; ui(); sheet(null); toast("« " + it[0] + " » ajouté : glisse-le à sa place"); }; });
+  sheet("shCat");
+}
+/* reglages de l'element choisi : formulaire genere depuis ses proprietes */
+const GLAB = { night: "Lumineux avec les phares", style: "Style", ring: "Anneau fin", ringColor: "Couleur de l'anneau", ringW: "Épaisseur de l'anneau", ringR: "Rayon de l'anneau", ringTo: "Anneau jusqu'à (valeur)", ringExt: "Anneau : dépassement (°)", reverse: "Sens inverse", numDash: "Tiret après les chiffres", numR: "Rayon des chiffres", needleStart: "Départ de l'aiguille", needleFill: "Intérieur aiguille creuse", midTick: "Graduations moyennes", tickR: "Rayon des graduations", tickL: "Longueur des graduations", minorL: "Longueur petites graduations", tickW: "Épaisseur graduations", tickFrom: "Graduations à partir de", redStyle: "Zone rouge : forme", redTo: "Zone rouge jusqu'à", lowColor: "Couleur zone de début", zoneR: "Rayon des zones", zoneW: "Épaisseur des zones", label: "Titre sur le cadran", font: "Police des chiffres", bold: "Chiffres en gras", decimals: "Décimales", size: "Taille (0 = auto)", align: "Alignement", color: "Couleur", bg: "Fond", sweep: "Ouverture du cadran (°)", turn: "Rotation du cadran (°)", face: "Fond du cadran", face2: "Centre du cadran (dégradé)", ink: "Couleur des chiffres", tick: "Couleur des graduations",
+  numSize: "Taille des chiffres", numbers: "Chiffres", ticks: "Graduations", labels: "Chiffres perso (ex : E,½,F)", minor: "Petites graduations", step: "Écart des chiffres", div: "Diviser les chiffres par", min: "Minimum", max: "Maximum",
+  redFrom: "Zone rouge à partir de", lowZone: "Zone rouge au début (0-1)", red: "Couleur zone rouge", needle: "Couleur de l'aiguille", needleStyle: "Forme de l'aiguille", needleLen: "Longueur aiguille", needleW: "Épaisseur aiguille",
+  needleTip: "Bout de l'aiguille", hub: "Centre (moyeu)", hubSize: "Taille du moyeu", bezel: "Lunette (contour)", bezelColor: "Couleur de la lunette", bezelW: "Épaisseur lunette", arcColor: "Couleur de l'arc", arcW: "Épaisseur de l'arc",
+  digital: "Valeur en chiffres", unit: "Unité", glass: "Verre bombé (reflet)", backlight: "Rétroéclairage avec les phares", blColor: "Couleur rétroéclairage", maxField: "Maximum = donnée",
+  fmt: "Format", blinkColon: "« : » qui clignote", seconds: "Secondes", shadow: "Ombre de l'aiguille" };
+const LAB = {
+  transparent: "Fond transparent", span: "Portée du radar (m)", radarStyle: "Forme du radar", meShape: "Forme de ta voiture", meSize: "Taille de ta voiture", oppShape: "Forme des adversaires", oppSize: "Taille des adversaires", oppColorMode: "Couleur des adversaires selon", meColor: "Couleur de ta voiture", meOutlineColor: "Contour de ta voiture", oppNearColor: "Adversaire très proche", oppMidColor: "Adversaire proche", oppFarColor: "Adversaire éloigné (ou unique)", oppAheadColor: "Adversaire devant", oppBehindColor: "Adversaire derrière", oppOutlineColor: "Contour des adversaires", nearDist: "Très proche (m)", midDist: "Proche (m)", showNum: "Numéro de position sur les voitures", numColor: "Couleur du numéro", rings: "Lignes de distance (cercles / grille)", cross: "Croix centrale", ringStep: "Écart entre les lignes (m)", ringCount: "Nombre de cercles", lineColor: "Couleur des lignes", lineAlpha: "Opacité des lignes (0 à 1)", lineW: "Épaisseur des lignes", bars: "Barres d'alerte gauche / droite", barColor: "Couleur des barres d'alerte", page: "Page du dash", name: "Nom", x: "X", y: "Y", w: "Largeur", h: "Hauteur", rot: "Rotation (°)", shape: "Forme", bg2: "2e couleur (dégradé)", gradDir: "Sens du dégradé", fill: "Remplie", skew: "Inclinaison (%)", glow: "Lueur", field: "Donnée", label: "Titre", labelSize: "Taille du titre", labelColor: "Couleur du titre", text: "Texte",
+  font: "Police", size: "Taille du texte", color: "Couleur", bg: "Fond", radius: "Arrondi", decimals: "Décimales", format: "Format", align: "Alignement",
+  bold: "Gras", border: "Bordure", borderW: "Épaisseur bordure", count: "Nombre", key: "Touche du jeu", mod1: "+ touche (Ctrl/Maj/Alt)", mod2: "+ 2e touche",
+  keyUp: "Touche du bouton ▲ (en plus)", keyDown: "Touche du bouton ▼ (en plus)",
+  keyPlus: "Touche + (toucher à droite)", mod1Plus: "avec (Ctrl/Maj/Alt)", keyMinus: "Touche − (toucher à gauche)", mod1Minus: "avec (Ctrl/Maj/Alt) ", act: "Action", when: "Façon d'appuyer", holdSec: "Durée du maintien", style: "Style", min: "Min", max: "Max",
+  opacity: "Opacité (0-1)", suffix: "Suffixe", prefix: "Préfixe", onColor: "Couleur allumé", v: "Seuil", op: "Condition", shape: "Forme", mode: "Sens", icon: "Icône",
+  view: "Vue de la carte", zoom: "Zoom", range: "Distance affichée (m)", tilt: "Hauteur caméra 3D", roadW: "Largeur de route (m)", acc: "Couleur trajectoire", doneColor: "Couleur déjà roulé", showName: "Nom de la spéciale", layout: "Disposition", warn: "Alerte (m)", carbon: "Carbone (0-1)", cut: "Coupe des coins" };
+Object.assign(LAB, (window.RSIMC && RSIMC.PLUS_LAB) || {});
+/* touches du PC (meme liste que l'envoi de touches de RSIM) : choisies dans une liste, ou en appuyant dessus au clavier */
+let KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9",
+  "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","SPACE","ENTER","ESC","TAB","BACKSPACE","UP","DOWN","LEFT","RIGHT","HOME","END","PGUP","PGDN","INSERT","DELETE",
+  "NUM0","NUM1","NUM2","NUM3","NUM4","NUM5","NUM6","NUM7","NUM8","NUM9","NUMPLUS","NUMMINUS","NUMSTAR","NUMSLASH","NUMDOT","NUMENTER"];
+fetch("api/bindings").then(r => r.json()).then(j => { if (j && j.keys && j.keys.length) KEYS = j.keys; }).catch(() => {});
+const MODS = [["", "—"], ["LCTRL", "Ctrl"], ["LSHIFT", "Maj"], ["LALT", "Alt"], ["RCTRL", "Ctrl droit"], ["RSHIFT", "Maj droite"], ["RALT", "Alt Gr"]];
+const CTRL_T = ["button", "switch", "knob", "dial", "laptimer", "lamp"];  // elements qu'on touche : toujours une touche a assigner
+const codeToKey = e => { const c = e.code || ""; let m;
+  if ((m = /^Key([A-Z])$/.exec(c))) return m[1]; if ((m = /^Digit(\d)$/.exec(c))) return m[1]; if ((m = /^Numpad(\d)$/.exec(c))) return "NUM" + m[1]; if (/^F\d{1,2}$/.test(c)) return c;
+  return ({ Space: "SPACE", Enter: "ENTER", Escape: "ESC", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
+    Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", Insert: "INSERT", Delete: "DELETE", NumpadAdd: "NUMPLUS", NumpadSubtract: "NUMMINUS",
+    NumpadMultiply: "NUMSTAR", NumpadDivide: "NUMSLASH", NumpadDecimal: "NUMDOT", NumpadEnter: "NUMENTER", Minus: "MINUS", Equal: "EQUALS", Comma: "COMMA",
+    Period: "PERIOD", Slash: "SLASH", Semicolon: "SEMICOLON", Quote: "APOS", BracketLeft: "LBRACKET", BracketRight: "RBRACKET", Backslash: "BACKSLASH", Backquote: "GRAVE" })[c] || ""; };
+const SKIP = ["carSrc", "meSrc", "oppSrc", "id", "type", "rules", "showIf", "zones", "zone1", "zone2", "zoneColor1", "zoneColor2", "dyf", "dash", "family"];
+/* ---------- courbe de regime : degrade a plusieurs couleurs (facon SIM Dashboard) ---------- */
+let GSEL = 0;
+const GRADT = ["rpmflex", "stageprog"];               /* elements avec degrade de couleurs */
+/* d01 : curseur voiture des cartes (GPS 3D, GPS 2D, circuit) : forme au choix ou ton PNG (fond transparent, nez vers le haut, carre ~128 px) */
+function carUI(w) {
+  const im = w.carSrc ? (RSIMC.imgSrc ? RSIMC.imgSrc(w.carSrc) : w.carSrc) : "";
+  return `<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <b>Curseur voiture · mon PNG</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucun</span>'}
+    <button type="button" data-c="cargal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button>${w.carSrc ? '<button type="button" data-c="carrm">✕</button>' : ""}
+    <span style="color:var(--m);font-size:12.5px">PNG à fond transparent, nez de la voiture vers le haut, carré ~128×128 px (réduit à 256 px max). Puis « Curseur voiture » = « Mon image PNG ».</span></div>`;
+}
+function readCar(file, cb) {
+  if (!file || !/^image\//.test(file.type)) return toast("Ce n'est pas une image");
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => { const M = 256, k = Math.min(1, M / Math.max(im.width, im.height)), c2 = document.createElement("canvas");
+      c2.width = Math.max(1, Math.round(im.width * k)); c2.height = Math.max(1, Math.round(im.height * k)); c2.getContext("2d").drawImage(im, 0, 0, c2.width, c2.height); cb(c2.toDataURL("image/png")); };
+    im.onerror = () => toast("Image illisible"); im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+function carWire(w) {
+  const q = k => $("props").querySelector(`[data-c="${k}"]`);
+  if (q("cargal")) q("cargal").onclick = () => pickFile(null, f => readCar(f, src => { snap(); w.carSrc = src; w.carShape = "png"; style(); }));
+  if (q("carrm")) q("carrm").onclick = () => { snap(); delete w.carSrc; if (w.carShape === "png") w.carShape = "arrow"; style(); };
+}
+/* curseur de la progression de speciale : image PNG de la galerie ou logo du PC (copie aussi sur le telephone) */
+function curUI(w) {
+  const src = w.cursorSrc, im = src ? (RSIMC.imgSrc ? RSIMC.imgSrc(src) : src) : "";
+  return `<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <b>Curseur image</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucune</span>'}
+    <button type="button" data-c="gal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button><button type="button" data-c="logo">🚘 Logos</button>${src ? '<button type="button" data-c="rm">✕</button>' : ""}
+    <span style="color:var(--m);font-size:12.5px">Taille : réglage « Taille du curseur » plus bas</span></div>`;
+}
+/* radar : image PNG (ou logo) de TA voiture et des adversaires (copie reduite, transparence gardee) */
+function carBlock(w, key, title) {
+  const src = w[key], im = src ? (RSIMC.imgSrc ? RSIMC.imgSrc(src) : src) : "";
+  return `<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <b>${title}</b>${im ? `<img src="${esc(im)}" style="width:44px;height:44px;object-fit:contain;background:#000;border-radius:6px">` : '<span style="color:var(--m)">aucune : forme ci-dessous</span>'}
+    <button type="button" data-car="${key}|gal">${TOUCH ? "📷 Galerie" : "🖼 Fichier PNG"}</button><button type="button" data-car="${key}|logo">🚘 Logos</button>${src ? `<button type="button" data-car="${key}|rm">✕</button>` : ""}
+    <span style="color:var(--m);font-size:12.5px">PNG vue du dessus, avant vers le haut.</span></div>`;
+}
+function carUI(w) { return carBlock(w, "meSrc", "Ta voiture (image)") + carBlock(w, "oppSrc", "Voitures adverses (image)"); }
+function carShrink(src, cb) {
+  const im = new Image(); im.onload = () => { const k = Math.min(1, 320 / Math.max(im.width, im.height)), cv2 = document.createElement("canvas");
+    cv2.width = Math.max(1, Math.round(im.width * k)); cv2.height = Math.max(1, Math.round(im.height * k)); cv2.getContext("2d").drawImage(im, 0, 0, cv2.width, cv2.height);
+    cb(cv2.toDataURL("image/png")); }; im.onerror = () => cb(src); im.src = src;
+}
+function carWire(w) {
+  for (const key of ["meSrc", "oppSrc"]) {
+    const q = k => $("props").querySelector(`[data-car="${key}|${k}"]`), set = src => { snap(); w[key] = src; style(); };
+    q("gal").onclick = () => pickFile(src => carShrink(src, set));
+    q("logo").onclick = () => logoPick(set);
+    if (q("rm")) q("rm").onclick = () => { snap(); delete w[key]; style(); };
+  }
+}
+function curWire(w) {
+  const q = k => $("props").querySelector(`[data-c="${k}"]`);
+  q("gal").onclick = () => pickFile(src => { snap(); w.cursorSrc = src; w.cursor = "png"; style(); });
+  q("logo").onclick = () => logoPick(src => { snap(); w.cursorSrc = src; w.cursor = "png"; style(); });
+  if (q("rm")) q("rm").onclick = () => { snap(); delete w.cursorSrc; if (w.cursor === "png") w.cursor = "dot"; style(); };
+}
+function logoPick(cb) {                              /* choisir un logo (voitures, marques, stickers) */
+  fetch("img/logos/index.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => {
+    const L = j ? [].concat((j.cars || []).map(o => [o.name, o.file]), (j.sponsors || []).map(o => [o.name, o.file]), (j.stickers || []).map(o => [o.name, o.file])) : [];
+    if (!L.length) return toast("Pas de logos : ouvre l'appli une fois avec le PC allumé pour les copier");
+    const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;padding:12px";
+    m.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px"><input type="search" placeholder="Chercher (audi, peugeot, red bull…)" style="flex:1;padding:10px;border-radius:10px;border:1px solid #333;background:#111;color:#fff"><button style="padding:8px 14px">✕</button></div>
+      <div style="flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px"></div>`;
+    document.body.appendChild(m); const g = m.querySelector("div:last-child"), inp = m.querySelector("input");
+    const draw = () => { const qv = inp.value.toLowerCase(); g.innerHTML = L.filter(x => !qv || x[0].toLowerCase().includes(qv)).slice(0, 300).map(([n, f]) =>
+      `<button data-lf="${esc(f)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;background:#15181d;border:1px solid #2a2e36;border-radius:8px;color:#ddd;font-size:11px">
+        <img src="${esc(RSIMC.imgSrc ? RSIMC.imgSrc("img/logos/" + f) : "img/logos/" + f)}" loading="lazy" style="width:72px;height:56px;object-fit:contain">${esc(n)}</button>`).join("");
+      g.querySelectorAll("[data-lf]").forEach(b => b.onclick = () => { m.remove(); cb("img/logos/" + b.dataset.lf); }); };
+    inp.oninput = draw; m.querySelector("button").onclick = () => m.remove(); draw(); });
+}
+/* ---- choix d'icone de voyant : liste enorme (voyants d'origine + touches clavier + ~7 400 pictos), recherche en francais ---- */
+const ICON_FR = {
+  echap: "esc escape", echappement: "esc escape", tabulation: "tab", entree: "enter return", espace: "space", majuscule: "shift", majuscules: "shift caps", controle: "ctrl", suppr: "del delete", retour: "back return", ctrl: "ctrl", fin: "end", debut: "home", page: "pgup pgdn",
+  soleil: "sunny sun", ensoleille: "sunny", nuage: "cloud", nuageux: "cloudy cloud", pluie: "rain rainy", pleut: "rain", neige: "snow snowy snowflake", orage: "lightning storm", eclair: "lightning flash", vent: "wind windy", brouillard: "fog", brume: "fog",
+  grele: "hail", lune: "moon night", nuit: "night moon", jour: "sunny", etoile: "star", arc: "rainbow", parapluie: "umbrella", tornade: "tornado", chaud: "fire hot thermometer-high", froid: "snowflake cold thermometer-low", glace: "snowflake ice", temperature: "thermometer", meteo: "weather",
+  pause: "pause", lecture: "play", play: "play", stop: "stop", arret: "stop", suivant: "skip-next next", precedent: "skip-previous previous", avance: "fast-forward forward", rembobine: "rewind", enregistre: "record", enregistrer: "record", enregistrement: "record rec", rec: "record rec", boucle: "repeat", aleatoire: "shuffle", musique: "music", son: "volume", volume: "volume", muet: "mute volume-off", casque: "headphones headset", micro: "microphone", radio: "radio", haut: "up", bas: "down", gauche: "left", droite: "right", avant: "forward up", arriere: "backward down rewind",
+  photo: "camera image", camera: "camera video", video: "video", film: "movie film", ecran: "monitor desktop", television: "television", image: "image",
+  voiture: "car", auto: "car", moto: "motorbike motorcycle", camion: "truck", bus: "bus", avion: "airplane", bateau: "ferry sail boat", velo: "bike bicycle", tracteur: "tractor", taxi: "taxi", ambulance: "ambulance", police: "police", pompier: "fire-truck",
+  volant: "steering wheel", frein: "brake", pneu: "tire", roue: "tire wheel", jante: "tire", moteur: "engine", essence: "gas fuel", carburant: "fuel gas", plein: "gas-station", batterie: "battery", electrique: "ev flash", prise: "plug", recharge: "ev-station charging",
+  huile: "oil", eau: "water", liquide: "water coolant", refroidissement: "coolant fan thermometer", ventilateur: "fan", clim: "air-conditioner snowflake", climatisation: "air-conditioner", chauffage: "radiator heat", degivrage: "defrost", essuie: "wiper", glace2: "windshield", pare: "windshield", brise: "windshield",
+  porte: "door", coffre: "car-back", capot: "car-hood", ceinture: "seatbelt", airbag: "airbag", siege: "seat", phares: "lightbulb car-light", phare: "car-light-high car-light-dimmed", feux: "car-light traffic-light", lampe: "lightbulb lamp", ampoule: "lightbulb", clignotant: "arrow", warning: "hazard alert", detresse: "hazard alert",
+  vitesse: "speedometer gauge", compteur: "speedometer gauge", tours: "gauge", jauge: "gauge", boite: "shift gearbox cog", rapport: "cog gear", turbo: "turbo gauge", nitro: "flash lightning", suspension: "car-shock", differentiel: "cog",
+  drapeau: "flag", damier: "flag-checkered", arrivee: "flag-checkered", depart: "flag traffic-light", podium: "podium trophy", trophee: "trophy", coupe: "trophy", medaille: "medal", classement: "podium format-list-numbered",
+  piste: "road", route: "road", virage: "turn", chemin: "road", circuit: "road", carte: "map", gps: "crosshairs-gps map-marker", boussole: "compass", position: "map-marker", cible: "target", itineraire: "directions route", pit: "garage wrench", stand: "garage", garage: "garage", atelier: "wrench",
+  outil: "wrench tools", outils: "tools wrench", cle: "key wrench", reglage: "cog tune settings", reglages: "cog tune settings", parametre: "cog settings", engrenage: "cog", curseur: "tune slider", bouton: "button circle toggle", interrupteur: "toggle switch", molette: "knob dial", pave: "dpad",
+  attention: "alert warning", danger: "alert skull warning", alerte: "alert bell", erreur: "alert close-circle", info: "information", aide: "help", question: "help", ok: "check", valide: "check", valider: "check", annule: "close cancel", croix: "close", plus: "plus", moins: "minus", egal: "equal",
+  cloche: "bell", alarme: "alarm bell", sirene: "alarm-light siren", bombe: "bomb", feu2: "fire", flamme: "fire", fumee: "smoke", explosion: "explosion", poison: "skull", radioactif: "radioactive", bouclier: "shield", cadenas: "lock", verrou: "lock", ouvre: "lock-open", ferme: "lock", cle2: "key",
+  temps: "clock timer", horloge: "clock", chrono: "timer stopwatch", minuteur: "timer", sablier: "hourglass", calendrier: "calendar", heure: "clock", historique: "history",
+  maison: "home", accueil: "home", menu: "menu", recherche: "magnify", loupe: "magnify", poubelle: "delete trash", supprime: "delete", sauvegarde: "content-save", enregistre2: "content-save", telecharge: "download", televerse: "upload", partage: "share", lien: "link", copie: "content-copy", colle: "content-paste", imprime: "printer",
+  telephone: "phone cellphone", portable: "cellphone", appel: "phone", message: "message", chat: "chat", mail: "email", courrier: "email", wifi: "wifi", bluetooth: "bluetooth", usb: "usb", antenne: "antenna", signal: "signal", reseau: "network", satellite: "satellite", cloud2: "cloud-upload", serveur: "server",
+  ordinateur: "desktop laptop", pc: "desktop-tower", clavier: "keyboard", souris: "mouse", manette: "gamepad controller", joystick: "joystick", jeu: "gamepad controller", casque2: "virtual-reality", realite: "virtual-reality",
+  oeil: "eye", yeux: "eye", visible: "eye", cache: "eye-off", main: "hand", pouce: "thumb", doigt: "gesture", bras: "arm", personne: "account", utilisateur: "account", equipe: "account-group", pilote: "racing-helmet account", casque3: "racing-helmet", copilote: "account", ingenieur: "account-tie", chef: "account-star",
+  coeur: "heart", pouce2: "thumb-up", like: "thumb-up", smiley: "emoticon", content: "emoticon-happy", triste: "emoticon-sad", fete: "party-popper", cadeau: "gift", cafe: "coffee", biere: "beer", pizza: "pizza", burger: "hamburger", eau2: "water", pomme: "apple", chien: "dog", chat2: "cat", oiseau: "bird", poisson: "fish", arbre: "tree", fleur: "flower", feuille: "leaf",
+  tout: "all", rond: "circle", carre: "square", triangle: "triangle", losange: "rhombus", fleche: "arrow", chevron: "chevron", rotation: "rotate", tourne: "rotate sync", rafraichir: "refresh reload", synchro: "sync", echange: "swap", zoom: "magnify-plus-outline magnify-minus-outline", plein2: "fullscreen", plus2: "plus-circle", reduire: "arrow-collapse", agrandir: "arrow-expand",
+  luminosite: "brightness", contraste: "contrast", couleur: "palette", peinture: "palette format-paint", dessin: "pencil brush", gomme: "eraser", texte: "format-text text", police: "format-font", aligne: "format-align", liste: "format-list", tableau: "table", graphique: "chart", courbe: "chart-line", barre: "chart-bar", camembert: "chart-pie", stats: "chart", analyse: "chart-line", delta: "delta",
+  argent: "cash currency", euro: "currency-eur", dollar: "currency-usd", panier: "cart", boutique: "store", etiquette: "tag", code: "code", bug: "bug", donnees: "database", fichier: "file", dossier: "folder", document: "file-document", note: "note", livre: "book", ecole: "school"
+};
+const ICON_CATS = [
+  ["", "Tout", null], ["v", "Voyants", n => !n.includes(":")], ["k", "Touches", n => n.startsWith("key:")],
+  ["meteo", "Météo", /weather|sun|cloud|rain|snow|wind|fog|storm|lightning|thermometer|umbrella|moon|tornado|hail|rainbow|water-percent/],
+  ["media", "Médias", /play|pause|stop|record|skip|rewind|fast-forward|volume|music|video|camera|microphone|headphones|movie|film|eject|shuffle|repeat|image|television/],
+  ["fleches", "Flèches", /arrow|chevron|undo|redo|rotate|swap|navigation|call-|menu-(up|down|left|right)|compass|rotate/],
+  ["auto", "Voiture / course", /^mdi:(car|truck|motorbike|bus|bike|tire|engine|gas|fuel|steering|speedometer|seat|wiper|garage|road|traffic|flag|license|oil|battery|ev-|taxi|van|tractor|wrench|horn|racing|trophy|podium|medal|seatbelt|airbag|radiator|fan|gauge|turbine|axle|rv-|snowmobile|moped|scooter|jeep)/],
+  ["alertes", "Alertes / sécurité", /alert|warning|bell|alarm|siren|bug|shield|lock|help|information|check|cancel|error|bomb|fire|flash|radioactive|biohazard|skull|hazard|close-circle|stop-circle/],
+  ["temps", "Temps", /clock|timer|stopwatch|calendar|history|timelapse|hourglass|speedometer|av-timer/],
+  ["reglages", "Réglages", /cog|settings|tune|slider|wrench|tools|toggle|switch|dots|dial|knob|equalizer|brightness|contrast|adjust|gesture-tap/],
+  ["nav", "Navigation", /map|compass|navigation|gps|crosshairs|target|directions|signpost|route|pin|marker|home|flag/],
+  ["com", "Communication", /phone|message|chat|email|mail|wifi|bluetooth|usb|radio|antenna|signal|broadcast|podcast|satellite|share|link|cast/],
+  ["clavier", "Clavier / manette", /keyboard|mouse|gamepad|controller|joystick|numeric|alpha|format-|apple-keyboard|dpad/]
+];
+const iconNorm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function iconMatch(hay, q, any) {            /* « soleil nuage » : score de pertinence (0 = pas trouve), mots entiers en francais ou en anglais ; any = un seul mot suffit */
+  const toks = iconNorm(q).split(/[^a-z0-9←↑→↓+*\/=-]+/).filter(Boolean), words = hay.split(/[^a-z0-9←↑→↓+*\/=]+/).filter(Boolean);
+  let tot = 0, hit = 0;
+  for (const t of toks) {
+    const alts = [t]; for (const k of [t, t.replace(/[sx]$/, "")]) if (ICON_FR[k]) alts.push(...ICON_FR[k].split(" "));
+    if (t.length >= 3) for (const k in ICON_FR) if (k !== t && k.startsWith(t)) alts.push(...ICON_FR[k].split(" "));
+    let best = 0;
+    for (const a of alts) { if (a.includes("-")) { if (hay.includes(a)) best = 3; continue; }
+      for (const w of words) { if (w === a) best = Math.max(best, 3); else if (a.length > 3 && w.startsWith(a)) best = Math.max(best, 2); } }
+    if (best) hit++; else if (!any) return 0;
+    tot += best;
+  }
+  return hit ? tot : 0;
+}
+function iconPick(cur, cb) {
+  const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.9);display:flex;flex-direction:column;padding:12px;gap:8px";
+  m.innerHTML = `<div style="display:flex;gap:8px"><input type="search" placeholder="Chercher : soleil, nuage, pause, échap, pluie, volant, drapeau…" style="flex:1;padding:10px;border-radius:10px;border:1px solid #333;background:#111;color:#fff"><button style="padding:10px 14px;border-radius:10px;background:#222;color:#fff;border:1px solid #444">✕</button></div>
+    <div data-cats style="display:flex;gap:6px;flex-wrap:wrap"></div><div data-info style="color:#9aa3ad;font-size:12.5px"></div>
+    <div data-grid style="flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:start"></div>`;
+  document.body.appendChild(m);
+  const inp = m.querySelector("input"), grid = m.querySelector("[data-grid]"), info = m.querySelector("[data-info]"), cats = m.querySelector("[data-cats]");
+  let cat = "", shown = 0, list = [], ITEMS = [];
+  const build = () => {
+    const base = (RSIMC.ICON_LIST || []).filter(n => RSIMC.ICONS && RSIMC.ICONS[n]).concat(["dot", "text"]).map(n => [n, n, iconNorm(n)]);
+    const keys = (RSIMC.KEYCAPS || []).map(n => [n, "Touche " + n.slice(4), iconNorm("touche key " + n.slice(4))]);
+    const mdi = Object.keys(window.RSIM_MDI || {}).map(n => ["mdi:" + n, n, "mdi:" + n]);
+    ITEMS = base.concat(keys, mdi); refresh();
+  };
+  const refresh = () => {
+    const f = (ICON_CATS.find(c => c[0] === cat) || ICON_CATS[0])[2], q = inp.value.trim();
+    const pool = ITEMS.filter(it => !f || (typeof f === "function" ? f(it[0]) : f.test(it[0])));
+    const rank = any => pool.map(it => [it, iconMatch(it[2] + " " + iconNorm(it[1]), q, any)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || a[0][1].length - b[0][1].length).map(x => x[0]);
+    list = !q ? pool : (rank(false).length ? rank(false) : rank(true));
+    shown = 0; grid.innerHTML = ""; more();
+    info.textContent = list.length + " icône" + (list.length > 1 ? "s" : "") + (window.RSIM_MDI ? "" : " (chargement de la bibliothèque…)");
+  };
+  const more = () => {
+    const old = grid.querySelector("[data-more]"); if (old) old.remove();
+    list.slice(shown, shown + 240).forEach(([n, lab]) => {
+      const b = document.createElement("button"); b.title = lab; b.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;background:#15181d;border:1px solid " + (n === cur ? "#ff8a00" : "#2a2e36") + ";border-radius:8px;color:#aab;font-size:9.5px;overflow:hidden";
+      const cv = document.createElement("canvas"); cv.width = cv.height = 44; const g = cv.getContext("2d");
+      try { const fn = RSIMC.ICONS[n]; if (fn) fn(g, 22, 22, 48, "#ffffff"); else if (n === "text") { g.fillStyle = "#fff"; g.font = "700 18px sans-serif"; g.textAlign = "center"; g.fillText("Aa", 22, 28); } else if (n === "dot") { g.fillStyle = "#fff"; g.beginPath(); g.arc(22, 22, 14, 0, 7); g.fill(); } } catch (e) {}
+      const sp = document.createElement("span"); sp.style.cssText = "max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"; sp.textContent = lab.replace(/^mdi:/, "");
+      b.append(cv, sp); b.onclick = () => { m.remove(); cb(n); }; grid.appendChild(b);
+    });
+    shown = Math.min(list.length, shown + 240);
+    if (shown < list.length) { const b = document.createElement("button"); b.dataset.more = 1; b.textContent = "Afficher plus (" + (list.length - shown) + ")"; b.style.cssText = "grid-column:1/-1;padding:12px;border-radius:10px;background:#222;color:#fff;border:1px solid #444"; b.onclick = more; grid.appendChild(b); }
+  };
+  ICON_CATS.forEach(([id, lab]) => { const b = document.createElement("button"); b.textContent = lab; b.dataset.c = id; b.style.cssText = "padding:6px 12px;border-radius:16px;border:1px solid #444;background:" + (id === cat ? "#ff8a00" : "#1b1f26") + ";color:#fff;font-size:13px";
+    b.onclick = () => { cat = id; cats.querySelectorAll("button").forEach(x => x.style.background = x.dataset.c === cat ? "#ff8a00" : "#1b1f26"); refresh(); }; cats.appendChild(b); });
+  inp.oninput = refresh; m.querySelector("button").onclick = () => m.remove();
+  build(); inp.focus();
+  if (RSIMC.mdiReady) RSIMC.mdiReady(build);                  /* charge les ~7 400 pictos puis complete la liste */
+}
+function gradOf(w) {
+  if (!Array.isArray(w.grad) || !w.grad.length) {          /* ancien reglage c1..c5 -> degrade libre */
+    const cs = [w.c1 || "#21e05d", w.c2 || "#ffd000", w.c3 || "#ff1a0d", w.c4, w.c5].filter(Boolean), n = cs.length;
+    w.grad = cs.map((c, i) => [i === 0 ? 0 : i === n - 1 ? 1 : (+w["p" + (i + 1)] || i / (n - 1)), c]);
+    ["c1", "c2", "c3", "c4", "c5", "p2", "p3", "p4", "p5", "pLast"].forEach(k => delete w[k]);
+  }
+  w.grad.sort((a, b) => a[0] - b[0]); return w.grad;
+}
+const gradCss = g => "linear-gradient(90deg," + g.map(([p, c]) => c + " " + Math.round(p * 100) + "%").join(",") + ")";
+function gradUI(w) {
+  const g = gradOf(w), use = w.useGrad !== false; GSEL = Math.min(GSEL, g.length - 1);
+  return `<div class="grd" style="grid-column:1/-1;display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid #2a2e36;border-radius:10px;margin-bottom:6px">
+    <label class="cb" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-g="use" ${use ? "checked" : ""}> Utiliser un dégradé de couleurs</label>
+    ${use ? `<div style="font-size:12.5px;color:var(--m)">Touche la barre pour ajouter une couleur · touche un repère pour le choisir · fais-le glisser pour le déplacer</div>
+      <div id="gBar" style="position:relative;height:38px;border-radius:8px;background:${gradCss(g)};touch-action:none;cursor:copy">
+        ${g.map(([p, c], i) => `<i data-gs="${i}" style="position:absolute;left:calc(${(p * 100).toFixed(1)}% - 11px);top:28px;width:22px;height:22px;border-radius:50%;background:${c};border:3px solid ${i === GSEL ? "#fff" : "#555"};box-shadow:0 1px 4px #000;cursor:grab"></i>`).join("")}</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap">
+        <span>Couleur ${GSEL + 1}</span><input type="color" data-g="sc" value="${g[GSEL][1]}">
+        <span>Position</span><input type="range" min="0" max="100" data-g="sp" value="${Math.round(g[GSEL][0] * 100)}" style="flex:1;min-width:120px"><b data-g="spv">${Math.round(g[GSEL][0] * 100)} %</b>
+        <button type="button" data-g="del" ${g.length <= 2 ? "disabled" : ""}>🗑</button><button type="button" data-g="add">+ couleur</button></div>`
+      : `<label style="display:flex;gap:8px;align-items:center">Couleur active <input type="color" data-g="col" value="${/^#[0-9a-f]{6}$/i.test(w.color || "") ? w.color : "#ffffff"}"></label>`}
+    ${w.type !== "rpmflex" ? "" : w.shape !== "custom" ? `<button type="button" data-g="free">✋ Modifier la courbe à la main (poignées)</button>` : `<div style="font-size:12.5px;color:var(--m)">Courbe libre : fais glisser les poignées blanches (bord extérieur) et grises (bord intérieur) sur le dash.</div>`}
+  </div>`;
+}
+function gradWire(w) {
+  const P = $("props"), q = k => P.querySelector(`[data-g="${k}"]`), g = gradOf(w), redraw = () => { const sc = P.scrollTop; style(); $("props").scrollTop = sc; };
+  q("use").onchange = e => { snap(); w.useGrad = e.target.checked; redraw(); };
+  if (q("col")) q("col").oninput = e => { w.color = e.target.value; };
+  if (q("free")) q("free").onclick = () => { snap(); RSIMC.rpmToCustom && RSIMC.rpmToCustom(w); sheet(null); toast("Fais glisser les poignées pour modifier la courbe"); };
+  if (!q("sc")) return;
+  const bar = $("gBar");
+  q("sc").oninput = e => { g[GSEL][1] = e.target.value; bar.style.background = gradCss(g); bar.querySelector(`[data-gs="${GSEL}"]`).style.background = e.target.value; };
+  q("sp").oninput = e => { g[GSEL][0] = +e.target.value / 100; q("spv").textContent = e.target.value + " %"; bar.style.background = gradCss(g.slice().sort((a, b) => a[0] - b[0]));
+    bar.querySelector(`[data-gs="${GSEL}"]`).style.left = `calc(${e.target.value}% - 11px)`; };
+  q("sp").onchange = () => { const s0 = g[GSEL]; g.sort((a, b) => a[0] - b[0]); GSEL = g.indexOf(s0); redraw(); };
+  q("del").onclick = () => { if (g.length <= 2) return; snap(); g.splice(GSEL, 1); GSEL = Math.max(0, GSEL - 1); redraw(); };
+  const addAt = p => { snap(); const s0 = g.slice().sort((a, b) => a[0] - b[0]); let col = s0[s0.length - 1][1];
+    for (let i = 0; i < s0.length - 1; i++) if (p <= s0[i + 1][0]) { col = s0[p - s0[i][0] < s0[i + 1][0] - p ? i : i + 1][1]; break; }
+    g.push([Math.round(p * 100) / 100, col]); g.sort((a, b) => a[0] - b[0]); GSEL = g.findIndex(x => x[0] === Math.round(p * 100) / 100); redraw(); };
+  q("add").onclick = () => { const s0 = g.slice().sort((a, b) => a[0] - b[0]); let best = 0, at = 0.5;           /* au milieu du plus grand trou */
+    for (let i = 0; i < s0.length - 1; i++) if (s0[i + 1][0] - s0[i][0] > best) { best = s0[i + 1][0] - s0[i][0]; at = (s0[i][0] + s0[i + 1][0]) / 2; } addAt(at); };
+  let dg = null; const pos = e => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  bar.onpointerdown = e => { const i = e.target.dataset && e.target.dataset.gs;
+    if (i === undefined) return addAt(pos(e));
+    GSEL = +i; dg = { i: +i, moved: false }; bar.setPointerCapture(e.pointerId);
+    bar.querySelectorAll("[data-gs]").forEach(m => m.style.borderColor = +m.dataset.gs === GSEL ? "#fff" : "#555");
+    q("sc").value = g[GSEL][1]; q("sp").value = Math.round(g[GSEL][0] * 100); q("spv").textContent = q("sp").value + " %"; };
+  bar.onpointermove = e => { if (!dg) return; if (!dg.moved) { snap(); dg.moved = true; } const p = Math.round(pos(e) * 100) / 100; g[dg.i][0] = p;
+    bar.querySelector(`[data-gs="${dg.i}"]`).style.left = `calc(${p * 100}% - 11px)`; bar.style.background = gradCss(g.slice().sort((a, b) => a[0] - b[0]));
+    q("sp").value = Math.round(p * 100); q("spv").textContent = Math.round(p * 100) + " %"; };
+  bar.onpointerup = bar.onpointercancel = () => { if (dg && dg.moved) { const s0 = g[dg.i]; g.sort((a, b) => a[0] - b[0]); GSEL = g.indexOf(s0); redraw(); } dg = null; };
+}
+function style() {
+  const w = cur(); if (!w) return;
+  $("styT").textContent = "Réglages · " + w.type;
+  if (w.rot === undefined) w.rot = 0;
+  if (w.type === "gauge" || w.type === "clock") { const D0 = (RSIMC.DEFAULTS || {})[w.type] || {};       /* anciens elements : tous les reglages proposes */
+    for (const k in D0) if (!(k in w) && !["w", "h", "style", "field", "label", "min", "max", "step", "div", "redFrom", "maxField"].includes(k)) w[k] = JSON.parse(JSON.stringify(D0[k]));
+    if (w.type === "gauge" && !("style" in w)) w.style = ""; }
+  if (["gps", "stagemap", "trackmap"].includes(w.type)) { const D1 = { transparent: false, noInfo: false, carShape: "default", carSize: 1, carColor: "#e10600" };   /* d01 : anciens elements aussi */
+    for (const k in D1) if (!(k in w)) w[k] = D1[k]; }
+  if (w.type === "radar") { const D0 = (RSIMC.DEFAULTS || {}).radar || {};       /* anciens radars : nouveaux reglages proposes */
+    if (w.carSrc && !w.meSrc) { w.meSrc = w.carSrc; delete w.carSrc; }                   /* anciens reglages d05/d06 : renommes pour ne pas melanger avec le GPS */
+    if (["rect", "pill", "arrow", "circle", "diamond"].includes(w.carShape) && !w.meShape) { w.meShape = w.carShape; delete w.carShape; }
+    for (const k in D0) if (!(k in w) && k !== "w" && k !== "h") w[k] = (k === "meColor" && w.acc) ? w.acc : D0[k]; }
+  const keys = ["x", "y", "w", "h", "rot"].concat(Object.keys(w).filter(k => !["x", "y", "w", "h", "rot", "src"].includes(k) && !SKIP.includes(k) && !(GRADT.includes(w.type) && /^(c[1-5]|p[2-5]|pLast|color|useGrad|cursorSrc)$/.test(k)) && (typeof w[k] !== "object" || w[k] === null)));
+  const hasImg = w.type === "image" || w.type === "laptimer" || (w.type === "panel" && w.style === "image") || (w.type === "button" && w.style === "image") || (w.type === "lamp" && w.icon === "image");
+  if (["value", "bar", "gauge", "lamp"].includes(w.type) && !keys.includes("field")) keys.splice(4, 0, "field");
+  if (w.type === "gauge" && keys.includes("style")) { keys.splice(keys.indexOf("style"), 1); keys.splice(5, 0, "style"); }
+  if (CTRL_T.includes(w.type)) {                          /* touche du jeu : toujours proposee (Ctrl / Maj / Alt + touche) */
+    const KK = w.type === "dial" ? ["keyPlus", "mod1Plus", "keyMinus", "mod1Minus"] : w.type === "laptimer" ? ["keyUp", "keyDown", "key"] : ["key", "mod1", "mod2"];   // molette : touche + et touche -
+    ["mod1", "mod2", "key", "keyPlus", "mod1Plus", "mod2Plus", "keyMinus", "mod1Minus", "mod2Minus", "keyUp", "keyDown"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });
+    keys.splice(5, 0, ...KK); }
+  if (w.type === "button" || w.type === "lamp") { ["when", "holdSec"].forEach(k => { const i = keys.indexOf(k); if (i >= 0) keys.splice(i, 1); });       /* facon d'appuyer : en tete des reglages */
+    keys.splice(5, 0, "when"); if (w.when === "timed") keys.splice(6, 0, "holdSec"); }
+  if (w.type === "lamp" && !keys.includes("act")) keys.splice(5, 0, "act");           /* d01 : voyant cliquable = touche du jeu OU action RSIM */
+  const isMap = ["gps", "stagemap", "trackmap"].includes(w.type);
+  const inp = k => { const v = w[k];
+    const OPT = (list, cur) => list.map(([a, b]) => `<option value="${esc(a)}" ${a === (cur ?? "") ? "selected" : ""}>${esc(b)}</option>`).join("");
+    if (k === "act" && w.type === "lamp") return `<select data-k="act">${OPT((RSIMC.D01 || {}).ACTS || [["", "Touche du jeu"]], v || "")}</select>`;
+    if (k === "trigger" && w.type === "reactbg") return `<select data-k="trigger">${OPT((RSIMC.D01 || {}).TRIGGERS || [], v || "shift")}</select>`;
+    if (k === "fx" && w.type === "reactbg") return `<select data-k="fx">${OPT((RSIMC.D01 || {}).FX || [], v || "fill")}</select>`;
+    if (k === "carShape") return `<select data-k="carShape">${OPT(RSIMC.CAR_SHAPES || [["default", "Flèche d'origine"]], v || "default")}</select>`;
+    const PO = (RSIMC.PLUS_OPTS || {})[k + "_" + w.type] || (RSIMC.PLUS_OPTS || {})[k]; if (PO && GRADT.includes(w.type)) return `<select data-k="${k}">${PO.map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "when") return `<select data-k="when">${[["press", "Appui simple"], ["repeat", "Répété tant que j'appuie (rafale)"], ["hold", "Maintenu tant que j'appuie"],
+      ["timed", "1 appui = maintien de X secondes"], ["release", "Au relâchement"]].map(([a, b]) => `<option value="${a}" ${a === (v || "press") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (/^key(Plus|Minus|Up|Down)?$/.test(k) && CTRL_T.includes(w.type)) return `<span style="display:flex;gap:6px"><select data-k="${k}" style="flex:1"><option value="">— aucune —</option>${(v && !KEYS.includes(v) ? [v] : []).concat(KEYS).map(a => `<option ${a === v ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>${TOUCH ? "" : `<button type="button" data-learn="${k}" style="padding:4px 10px" title="Appuie ensuite sur la touche du clavier">⌨ Appuyer</button>`}</span>`;
+    if (/^mod[12](Plus|Minus)?$/.test(k) && CTRL_T.includes(w.type)) return `<select data-k="${k}">${MODS.map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "holdSec") return `<select data-k="holdSec">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(a => `<option value="${a}" ${a === (+v || 2) ? "selected" : ""}>${a} s</option>`).join("")}</select>`;
+    if (k === "field") return `<select data-k="field">${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    if (k === "font") return `<select data-k="font">${(RSIMC.FONT_LIST || []).map(f => `<option ${f === v ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
+    if (k === "icon" && RSIMC.ICON_LIST) { const L0 = RSIMC.ICON_LIST.concat(["dot", "text"]); if (v && !L0.includes(v)) L0.push(v);
+      return `<select data-k="icon">${L0.map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select><button type="button" data-iconpick style="margin-top:6px;width:100%;padding:8px;border-radius:8px;border:1px solid #444;background:#1b1f26;color:#fff">🔎 Choisir parmi des milliers d'icônes</button>`; }
+    if (k === "look") return `<select data-k="look">${["led", "lcd", "vfd", "amber", "white", "green", "dot"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
+    if (k === "view") return `<select data-k="view">${[["3d", "3D suivie"], ["2d", "2D suivie"], ["full", "Entière (vue du dessus)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "shape") return `<select data-k="shape">${[["round", "Rectangle arrondi"], ["rect", "Rectangle"], ["ellipse", "Cercle / ovale"], ["triangle", "Triangle"], ["triangleR", "Triangle rectangle"], ["diamond", "Losange"], ["hexagon", "Hexagone"], ["octagon", "Octogone"], ["parallelogram", "Parallélogramme"], ["trapeze", "Trapèze"], ["chevron", "Chevron"], ["arrow", "Flèche"], ["star", "Étoile"], ["line", "Ligne"], ["aero", "Panneau course (coins coupés)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "style" && w.type === "pncards") return `<select data-k="style">${[["auto", "Celui de Pacenotes"], ["acr", "ACR"], ["dr2", "DiRT Rally 2.0"], ["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel (WRC)"], ["sign", "Panneau"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "style" && w.type === "gauge") return `<select data-k="style">${[["", "D'origine (ancien)"], ["classic", "Classique"], ["modern", "Moderne (arc lumineux)"], ["vintage", "Vintage"], ["sport", "Sport"], ["3d", "3D (relief, verre)"], ["minimal", "Minimal"]].map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "redStyle") return `<select data-k="redStyle">${[["", "Arc"], ["ladder", "Barrettes"]].map(([a, b]) => `<option value="${a}" ${a === (v || "") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "needleStyle") return `<select data-k="needleStyle">${[["tapered", "Effilée"], ["hollow", "Creuse (contour)"], ["line", "Fine"], ["arrow", "Flèche"], ["baton", "Bâton (sport)"], ["vintage", "Vintage (contrepoids)"], ["none", "Aucune"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "bezel") return `<select data-k="bezel">${[["none", "Aucune"], ["black", "Noire"], ["chrome", "Chrome"], ["gold", "Dorée"], ["color", "Couleur au choix"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "fmt" && w.type === "clock") return `<select data-k="fmt">${[["24h", "24 h (14:05)"], ["12h", "12 h (2:05 PM)"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "face2") return `<span style="display:flex;gap:6px"><input type="color" data-k="face2" value="${esc(/^#[0-9a-f]{6}$/i.test(v || "") ? v : "#333333")}"><button type="button" data-nof="1" style="padding:4px 8px">sans</button></span>`;
+    if (k === "maxField" && w.type === "gauge") return `<select data-k="maxField"><option value="">— nombre « Maximum » —</option>${(RSIMC.FIELDS || []).map(([f, n]) => `<option value="${f}" ${f === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    if (k === "layout") return `<select data-k="layout">${[["auto", "Auto"], ["row", "En ligne"], ["col", "En colonne"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "count" && w.type === "pncards") return `<select data-k="count">${[1, 2, 3].map(a => `<option value="${a}" ${a === +v ? "selected" : ""}>${a} note${a > 1 ? "s" : ""}</option>`).join("")}</select>`;
+    if (k === "gradDir") return `<select data-k="gradDir">${[["v", "Vertical"], ["h", "Horizontal"]].map(([a, b]) => `<option value="${a}" ${a === v ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "bg2") return `<span style="display:flex;gap:6px"><input type="color" data-k="bg2" value="${esc(v || "#000000")}"><button type="button" data-nog="1" style="padding:4px 8px">sans</button></span>`;
+    if (k === "meShape" || k === "oppShape") return `<select data-k="${k}">${[["rect", "Voiture (rectangle)"], ["pill", "Capsule"], ["arrow", "Flèche"], ["circle", "Rond"], ["diamond", "Losange"]].map(([a, b]) => `<option value="${a}" ${a === (v || "rect") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "radarStyle") return `<select data-k="radarStyle">${[["classic", "Classique (cercles)"], ["round", "Rond (écran radar)"], ["box", "Grille (carré)"], ["spotter", "Spotter (alertes côté)"], ["rear", "Arrière (demi-cercle)"]].map(([a, b]) => `<option value="${a}" ${a === (v || "classic") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "oppColorMode") return `<select data-k="oppColorMode">${[["distance", "Distance (proche = rouge)"], ["single", "Une seule couleur"], ["class", "Classe de voiture"], ["fb", "Devant / derrière"]].map(([a, b]) => `<option value="${a}" ${a === (v || "distance") ? "selected" : ""}>${b}</option>`).join("")}</select>`;
+    if (k === "fit") return `<select data-k="fit">${["contain", "cover", "stretch"].map(f => `<option ${f === v ? "selected" : ""}>${f}</option>`).join("")}</select>`;
+    if (k === "align" || k === "labelAlign") return `<select data-k="${k}">${["left", "center", "right"].map(a => `<option ${a === v ? "selected" : ""}>${a}</option>`).join("")}</select>`;
+    if (typeof v === "boolean") return `<input type="checkbox" data-k="${k}" ${v ? "checked" : ""}>`;
+    if ((/color|^bg$|border$|Color/.test(k) || w.type === "gauge" || w.type === "clock") && (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) return `<input type="color" data-k="${k}" value="${esc(v)}">`;
+    return `<input type="${typeof v === "number" ? "number" : "text"}" data-k="${k}" value="${esc(v)}">`; };
+  $("props").innerHTML = (w.type === "radar" ? carUI(w) : "") + (GRADT.includes(w.type) ? gradUI(w) : "") + (w.type === "stageprog" ? curUI(w) : "") + (isMap ? carUI(w) : "") + (hasImg ? `<div class="img">${w.type === "laptimer" ? '<b style="display:block;margin-bottom:4px">Logo sous l\'écran (remplace le nom)</b>' : ""}${w.src ? `<img src="${esc(w.src)}">` : '<span style="color:var(--m)">' + (w.type === "laptimer" ? "Pas de logo : le nom est affiché" : "Pas encore d\'image") + '</span>'}<button id="pImg" class="pri">${TOUCH ? "📷 Choisir dans la galerie" : "🖼 Choisir une image"}</button>${w.type === "laptimer" && w.src ? '<button id="pImgDel">✕ Enlever le logo</button>' : ""}
+      ${TOUCH ? "" : '<span style="color:var(--m);font-size:12.5px">ou glisse-dépose un fichier sur le dash</span>'}</div>` : "") + keys.map(k => { const L0 = ((w.type === "gauge" || w.type === "clock") && GLAB[k]) || LAB[k] || k; return `<label class="${typeof w[k] === "boolean" ? "cb" : ""}">${typeof w[k] === "boolean" ? inp(k) + esc(L0) : esc(L0) + inp(k)}</label>`; }).join("");
+  $("props").querySelectorAll("[data-nog]").forEach(b => b.onclick = () => { w.bg2 = ""; style(); });
+  $("props").querySelectorAll("[data-nof]").forEach(b => b.onclick = () => { snap(); w.face2 = ""; style(); });
+  if (w.type === "gauge") { const se = $("props").querySelector('[data-k="style"]');          /* changer de style : couleurs, aiguille, lunette du style choisi */
+    if (se) se.addEventListener("change", () => { snap(); Object.assign(w, (RSIMC.GAUGE_STYLES || {})[w.style] || {}); style(); }); }
+  $("props").querySelectorAll("[data-k]").forEach(i => i.oninput = i.onchange = () => { const k = i.dataset.k, o = w[k];
+    if (i.type === "checkbox") w[k] = i.checked; else if (k === "holdSec") w[k] = +i.value; else if (typeof o === "number" || i.type === "number") { const n = parseFloat(i.value); if (!isNaN(n)) w[k] = n; } else w[k] = i.value;
+    if (k === "when" && i.type !== "checkbox" && (w.when === "timed") !== !!$("props").querySelector('[data-k="holdSec"]')) style(); });
+  if ($("pImg")) $("pImg").onclick = () => pickFile(src => { snap(); w.src = src; if (w.type === "panel") w.style = "image"; style(); });
+  if ($("pImgDel")) $("pImgDel").onclick = () => { snap(); delete w.src; style(); };
+  if (w.type === "stageprog") curWire(w);
+  if (w.type === "radar") carWire(w);
+  if (isMap) carWire(w);
+  if (w.type === "lamp") { const ic = $("props").querySelector('[data-k="icon"]'); if (ic) ic.addEventListener("change", () => style()); }
+  { const ib = $("props").querySelector("[data-iconpick]"); if (ib) ib.onclick = () => iconPick(w.icon, n => { snap(); w.icon = n; style(); }); }   /* liste enorme d'icones */   /* icone « image » : propose le fichier */
+  $("props").querySelectorAll("[data-learn]").forEach(b => b.onclick = () => { const kf = b.dataset.learn, sfx = kf.slice(3); b.textContent = "… appuie";
+    const h = e => { e.preventDefault(); e.stopPropagation(); removeEventListener("keydown", h, true); const k = codeToKey(e);
+      if (k) { snap(); w[kf] = k; w["mod1" + sfx] = e.ctrlKey ? "LCTRL" : e.shiftKey ? "LSHIFT" : e.altKey ? "LALT" : "";
+        if (e.ctrlKey && e.shiftKey) w["mod2" + sfx] = "LSHIFT"; } style(); };
+    addEventListener("keydown", h, true); });
+  if (GRADT.includes(w.type)) gradWire(w);
+  if (w.type === "rpmflex") { const sh = $("props").querySelector('[data-k="shape"]'); if (sh) sh.addEventListener("change", () => { if (w.shape === "custom" && RSIMC.rpmToCustom) { w.shape = "hook"; RSIMC.rpmToCustom(w); } }); }
+  sheet("shSty");
+}
+/* ---------- images : glisser-deposer, coller, ou choisir un fichier (telephone : galerie native, voir api.js) ---------- */
+var TOUCH = !!(window.Capacitor || (window.matchMedia && matchMedia("(pointer:coarse)").matches));
+function readImg(file, cb) {
+  if (!file || !/^image\//.test(file.type)) return toast("Ce n'est pas une image");
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => {
+      const M = 1200, k = Math.min(1, M / Math.max(im.width, im.height)), cv2 = document.createElement("canvas");
+      cv2.width = Math.round(im.width * k); cv2.height = Math.round(im.height * k); cv2.getContext("2d").drawImage(im, 0, 0, cv2.width, cv2.height);
+      const png = /png|gif|webp|svg/.test(file.type);                     // garde la transparence des logos
+      let src = png ? cv2.toDataURL("image/png") : cv2.toDataURL("image/jpeg", 0.88);
+      if (png && src.length > 900000) src = cv2.toDataURL("image/webp", 0.9);
+      cb(src, cv2.width, cv2.height); };
+    im.onerror = () => toast("Image illisible"); im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+function pickFile(cb, onFile) { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";   /* appli Android : galerie du telephone (api.js) */
+  i.onchange = () => { const f = i.files[0]; if (!f) return; if (onFile) onFile(f); else readImg(f, cb); }; i.click(); }
+function dropImage(file, x, y) {
+  if (x == null) { x = cv.width / 2; y = cv.height / 2; }                 /* galerie : au milieu du dash */
+  readImg(file, (src, iw, ih) => {
+    const ws = page().widgets, hitW = [...ws].reverse().find(w => x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h &&
+      (w.type === "image" || (w.type === "button" && w.style === "image") || (w.type === "lamp" && w.icon === "image")));
+    snap();
+    if (hitW) { hitW.src = src; SEL = hitW.id; ui(); return toast("Image remplacée"); }
+    const k = Math.min(1, Math.min(cv.width * 0.4 / iw, cv.height * 0.5 / ih)), n = newWidget("image", { src, w: Math.round(iw * k), h: Math.round(ih * k) });
+    n.x = Math.round(Math.max(0, Math.min(cv.width - n.w, x - n.w / 2))); n.y = Math.round(Math.max(0, Math.min(cv.height - n.h, y - n.h / 2)));
+    page().widgets.push(n); SEL = n.id; ui(); toast("Image ajoutée : glisse-la, tire le coin pour la redimensionner");
+  });
+}
+const stg = $("stage");
+stg.addEventListener("dragover", e => { if (!D) return; e.preventDefault(); stg.classList.add("drop"); });
+stg.addEventListener("dragleave", e => { if (e.target === stg) stg.classList.remove("drop"); });
+stg.addEventListener("drop", e => { stg.classList.remove("drop"); if (!D) return; e.preventDefault();
+  const f = [...(e.dataTransfer.files || [])].find(f => /^image\//.test(f.type)); if (!f) return toast("Glisse un fichier image (PNG, JPG, SVG…)");
+  const [x, y] = toC(e); dropImage(f, Math.max(0, Math.min(cv.width, x)), Math.max(0, Math.min(cv.height, y))); });
+addEventListener("paste", e => { if (!D || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const f = [...(e.clipboardData.files || [])].find(f => /^image\//.test(f.type)); if (f) { e.preventDefault(); dropImage(f, cv.width / 2, cv.height / 2); } });
+/* calques */
+const NAME = w => (w.label || w.text || w.field || "") + " · " + w.type;
+function layers() {
+  const ws = page().widgets;
+  $("lay").innerHTML = ws.length ? ws.map((w, i) => `<div data-l="${i}" class="${w.id === SEL ? "on" : ""}"><span>${esc(NAME(w))}</span>
+    <button data-u="${i}">↑</button><button data-d="${i}">↓</button><button data-x="${i}">🗑</button></div>`).reverse().join("") : "<p style='color:var(--m)'>Page vide : touche ＋ pour ajouter un élément.</p>";
+  $("lay").querySelectorAll("[data-l]").forEach(d => d.onclick = e => { if (e.target.tagName === "BUTTON") return; SEL = ws[+d.dataset.l].id; ui(); layers(); });
+  const mv = (i, j) => { if (j < 0 || j >= ws.length) return; snap(); [ws[i], ws[j]] = [ws[j], ws[i]]; layers(); };
+  $("lay").querySelectorAll("[data-u]").forEach(b => b.onclick = () => mv(+b.dataset.u, +b.dataset.u + 1));
+  $("lay").querySelectorAll("[data-d]").forEach(b => b.onclick = () => mv(+b.dataset.d, +b.dataset.d - 1));
+  $("lay").querySelectorAll("[data-x]").forEach(b => b.onclick = () => { snap(); ws.splice(+b.dataset.x, 1); SEL = null; ui(); layers(); });
+  sheet("shLay");
+}
+$("bLay").onclick = layers;
+/* plein ecran : le rendu final, sans l'interface (overlay : 1:1 par-dessus une image de jeu ; dash : ajuste a l'ecran) */
+const FS = { on: false, bg: localStorage.getItem("edFsBg") ?? "ss-sec.jpg", fit: false, t: 0 };
+function fsPaint() { const mine = FS.bg === "custom" && localStorage.getItem("edFsImg");
+  $("fs").style.backgroundImage = FS.bg === "game" ? `url("api/screencap?img=1&t=${FS.gt || 0}")` : mine ? `url("${mine}")` : FS.bg && FS.bg !== "custom" ? `url("img/${FS.bg}")` : "none"; document.querySelectorAll("[data-fb]").forEach(b => b.classList.toggle("on", b.dataset.fb === FS.bg));
+  if (FS.bg === "custom" && FS.tmp && !localStorage.getItem("edFsImg")) $("fs").style.backgroundImage = `url("${FS.tmp}")`;
+  $("fsMine").textContent = localStorage.getItem("edFsImg") || FS.tmp ? (FS.bg === "custom" ? "🖼 Changer d'image" : "🖼 Mon image") : "🖼 Mon image…";
+  $("fsFit").textContent = FS.fit ? "Taille réelle 1:1" : "Ajusté à l'écran"; }
+function fsOpen() { if (!D) return; FS.on = true; FS.fit = D.category !== "Overlay";   /* dash : ajuste a l'ecran ; overlay : taille reelle */ $("fs").classList.add("on"); fsPaint(); fsIdle();
+  try { $("fs").requestFullscreen && $("fs").requestFullscreen().catch(() => {}); } catch (e) {}
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch("api/winfs", { method: "POST", body: JSON.stringify({ on: true }) }).catch(() => {});   /* appli PC : la fenetre passe en plein ecran (sans barre des taches) */
+  requestAnimationFrame(fsLoop); }
+function fsClose() { if (!FS.on) return; FS.on = false; $("fs").classList.remove("on"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  fetch("api/winfs", { method: "POST", body: JSON.stringify({ on: false }) }).catch(() => {}); }
+function fsIdle() { $("fs").classList.remove("idle"); clearTimeout(FS.t); FS.t = setTimeout(() => $("fs").classList.add("idle"), 2500); }
+function fsLoop(ts) {
+  if (!FS.on || !D) return;
+  const cv = $("fsC"), dpr = window.devicePixelRatio || 1, W = ROT ? innerHeight : innerWidth, H = ROT ? innerWidth : innerHeight;
+  const k = FS.fit ? Math.min(W / D.w, H / D.h) : Math.min(1, W / D.w, H / D.h);
+  const cw = D.w * k, ch = D.h * k;
+  if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); cv.style.width = cw + "px"; cv.style.height = ch + "px"; }
+  cv.style.left = (W - cw) / 2 + "px"; cv.style.top = (H - ch) / 2 + "px";
+  const c = cv.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  const d = JSON.parse(JSON.stringify(SAMPLE)); d.rpm = 5200 + 2600 * (0.5 + 0.5 * Math.sin(ts / 700)); d.rpmPct = d.rpm / 80; d.page = PG; d.pn.d = (ts * 0.35) % 9800;   /* la speciale avance dans l'apercu */
+  d.throttle = 0.5 + 0.5 * Math.sin(ts / 900); d.brake = Math.max(0, -Math.sin(ts / 900)); d.delta = Math.sin(ts / 3000) * 0.4;
+  try { RSIMC.draw(c, d, D, PG, ts / 1000); } catch (e) {}
+  requestAnimationFrame(fsLoop);
+}
+$("bFull").onclick = fsOpen;
+$("fsX").onclick = e => { e.stopPropagation(); fsClose(); };
+$("fsFit").onclick = e => { e.stopPropagation(); FS.fit = !FS.fit; fsPaint(); };
+$("fsSnap").onclick = async e => { e.stopPropagation(); const b = $("fsSnap");
+  const r = await fetch("api/screencap", { method: "POST", body: JSON.stringify({ delay: 10 }) }).then(x => x.json()).catch(() => null);
+  if (!r || !r.ok) { b.textContent = "PC injoignable"; return; }
+  for (let i = 10; i > 0; i--) { b.textContent = "⏱ Capture dans " + i + " s…"; await new Promise(z => setTimeout(z, 1000)); }
+  for (let k = 0; k < 20; k++) { const j = await fetch("api/screencap", { cache: "no-store" }).then(x => x.json()).catch(() => null); if (j && !j.busy) break; await new Promise(z => setTimeout(z, 500)); }
+  FS.gt = Date.now(); FS.bg = "game"; localStorage.setItem("edFsBg", "game"); b.textContent = "⏱ Capturer dans 10 s"; fsPaint(); };
+$("fsFile").onclick = e => e.stopPropagation();
+$("fsFile").onchange = () => { const f = $("fsFile").files[0]; if (!f) return; const rd = new FileReader();       /* ta capture d'ecran de jeu en fond (gardee sur cet appareil) */
+  rd.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1920 / im.width), cv = document.createElement("canvas");
+    cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+    let q = 0.85, u = cv.toDataURL("image/jpeg", q); while (u.length > 3.5e6 && q > 0.4) { q -= 0.15; u = cv.toDataURL("image/jpeg", q); }
+    try { localStorage.setItem("edFsImg", u); } catch (e) { alert("Image trop lourde pour être gardée : elle servira jusqu'à la fermeture."); FS.tmp = u; }
+    FS.bg = "custom"; localStorage.setItem("edFsBg", "custom"); fsPaint(); if (FS.tmp) $("fs").style.backgroundImage = `url("${FS.tmp}")`; }; im.src = rd.result; };
+  rd.readAsDataURL(f); $("fsFile").value = ""; };
+document.querySelectorAll("[data-fb]").forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.fb === "game") FS.gt = Date.now(); if (b.dataset.fb === "custom" && !localStorage.getItem("edFsImg") && !FS.tmp || b.dataset.fb === "custom" && FS.bg === "custom") { $("fsFile").click(); return; } FS.bg = b.dataset.fb; localStorage.setItem("edFsBg", FS.bg); fsPaint(); });
+$("fs").onmousemove = fsIdle; $("fs").ontouchstart = fsIdle;
+$("fs").onclick = e => { if (e.target === $("fs") || e.target === $("fsC")) { if ($("fs").classList.contains("idle")) fsIdle(); else fsClose(); } };
+document.addEventListener("keydown", e => { if (!FS.on) return; e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); fsClose(); } }, true);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && FS.on) fsClose(); });
+/* menu */
+$("bMenu").onclick = () => {
+  $("menu").innerHTML = `<button id="mRen">✏ Renommer le dash</button><button id="mBg">🎨 Couleur de fond de la page</button><button id="mOri">📱 Passer en ${(D.h || 450) > (D.w || 1000) ? "paysage" : "portrait"}</button><button id="mDelP">🗑 Supprimer la page ${PG + 1}</button>
+    <button id="mUse">▶ Mettre en page 1 du dash (téléphone)</button><button id="mAddL">＋ Ajouter à mes pages</button><button id="mFull">⛶ Plein écran</button><button id="mOv">🖥 Ajouter aux overlays (écran du PC)</button>
+    <button id="mHelp">❓ Aide</button><button id="mDel" style="color:#ff8a80">🗑 Supprimer ce dash</button>`;
+  $("mOv").onclick = async () => { if (!(await save())) return;          /* plein ecran : choisi dans la bibliotheque ; petit : ajoute aux overlays en plus */
+    if ((D.w || 0) < 1280) await fetch("api/overlays", { method: "POST", body: JSON.stringify({ do: "add", name: D.name, dash: D.id, games: ["*"], pos: "bottomright" }) }).catch(() => null);
+    location.href = "overlays.html"; };
+  $("mRen").onclick = () => { const n = prompt("Nom du dash :", D.name || ""); if (n) { D.name = n.trim().slice(0, 40); $("hT").textContent = D.name; } sheet(null); };
+  $("mOri").onclick = () => { snap(); const W0 = D.w || 1000, H0 = D.h || 450, W1 = H0, H1 = W0, toP = H0 <= W0;
+    if (confirm(toP ? "Passer ce dash en PORTRAIT (téléphone debout) ?\nLes éléments restent droits et sont replacés au mieux : tu les réarranges ensuite (⟳ pour en faire pivoter un)." : "Repasser ce dash en PAYSAGE ?")) {
+      D.pages.forEach(p => (p.widgets || []).forEach(w => { const k = Math.min(1, W1 / Math.max(w.w, 1));    /* trop large pour le nouveau format : on reduit */
+        if (k < 1) { w.w = Math.round(w.w * k); w.h = Math.round(w.h * k); if (w.size) w.size = Math.round(w.size * k); }
+        const cxm = (w.x + w.w / 2) / W0 * W1, cym = (w.y + w.h / 2) / H0 * H1;
+        w.x = Math.round(Math.max(0, Math.min(W1 - w.w, cxm - w.w / 2))); w.y = Math.round(Math.max(0, Math.min(H1 - w.h, cym - w.h / 2))); }));
+      D.w = W1; D.h = H1; cv.width = D.w; cv.height = D.h; $("hS").textContent = D.w + "×" + D.h + " · touche un élément pour le régler"; toast(toP ? "Dash en portrait" : "Dash en paysage"); }
+    sheet(null); };
+  $("mBg").onclick = () => { const i = document.createElement("input"); i.type = "color"; i.value = page().bg || D.bg || "#000000"; i.oninput = () => { page().bg = i.value; }; i.click(); sheet(null); };
+  $("mDelP").onclick = () => { if (D.pages.length < 2) return toast("Il faut garder au moins une page"); if (!confirm("Supprimer la page " + (PG + 1) + " ?")) return; snap(); D.pages.splice(PG, 1); PG = 0; SEL = null; ui(); sheet(null); };
+  $("mUse").onclick = async () => { await save(); await post("api/action", { action: "dash:custom:" + D.id }); toast("Dash en page 1"); sheet(null); };
+  $("mAddL").onclick = async () => { await save(); if (window.AUTO_ADDED !== D.id) await post("api/action", { action: "live_add:custom:" + D.id }); toast("Ajouté à tes pages"); sheet(null); };
+  $("mFull").onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); sheet(null); };
+  $("mHelp").onclick = () => alert("＋ : ajouter un élément ou une page.\nToucher un élément : le choisir (cadre rouge). Le glisser pour le déplacer, tirer le coin en bas à droite pour le redimensionner.\n🎨 : ses réglages (donnée affichée, couleurs, police…). ⤢ ⤡ : plus grand / plus petit. ⧉ : dupliquer. ⬆ / ⬇ : calque devant / derrière. ⛶ : plein écran (rendu final).\n◫ : les calques de la page. ↶ : annuler. ✓ : enregistrer.\nAu clavier : flèches = déplacer (Maj = plus vite), Suppr = supprimer, Ctrl+Z = annuler.");
+  $("mDel").onclick = async () => { if (!confirm("Supprimer « " + D.name + " » ?")) return; await post("api/dashboard/delete", { id: D.id }); LIST = []; D = null; history.replaceState(null, "", "editor.html"); home(); sheet(null); };
+  sheet("shMenu");
+};
+async function save() { try { const r = await post("api/dashboard", D); if (r && r.id) D.id = r.id; try { if (r && r.id && sessionStorage.getItem("rsimAddPage")) { sessionStorage.removeItem("rsimAddPage");      /* « nouvelle page vide » depuis le dash : ce dash devient une page du jeu */
+      await post("api/action", { action: "live_add:custom:" + r.id }); window.AUTO_ADDED = r.id; } } catch (e2) {} SAVED = JSON.stringify(D); LIST = []; toast("✓ Enregistré"); return true; } catch (e) { toast("PC injoignable : non enregistré"); return false; } }
+$("bSave").onclick = async () => { if (await save() && BACK && document.body.classList.contains("sd")) setTimeout(() => location.href = "live.html", 400); };   /* ✓ depuis le dash : enregistre et revient au dash */
+/* onglet Dashboards : n'importe quel dash en overlay par-dessus le jeu (fenetre transparente sur le PC) */
+const OVPOS = [["bottomright", "Bas droite"], ["bottom", "Bas"], ["bottomleft", "Bas gauche"], ["right", "Droite"], ["center", "Centre"], ["left", "Gauche"], ["topright", "Haut droite"], ["top", "Haut"], ["topleft", "Haut gauche"]];
+const ovPost = b => fetch("api/overlays", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => null);
+async function ovSheet() {
+  sheet("shOv"); $("ovl").innerHTML = '<div class="mut" style="padding:10px">Chargement…</div>';
+  const [L, O] = await Promise.all([fetch("api/dashboards", { cache: "no-store" }).then(r => r.json()).catch(() => null), fetch("api/overlays", { cache: "no-store" }).then(r => r.json()).catch(() => null)]);
+  if (!L || !O) { $("ovl").innerHTML = '<div class="mut" style="padding:10px">PC injoignable.</div>'; return; }
+  const byDash = {}; (O.list || []).forEach(o => { if (!byDash[o.dash]) byDash[o.dash] = o; });
+  const cur = D && D.id, rows = L.slice().sort((a, b) => (b.id === cur) - (a.id === cur) || String(a.name).localeCompare(b.name));
+  $("ovl").innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <button id="ovPlace" class="${O.place ? "pri" : ""}">${O.place ? "🔒 Verrouiller" : "🖱 Placer à la souris"}</button>
+      <a href="overlays.html" style="color:#9aa3ad;font-size:13px">Réglages avancés (jeux, taille, mode auto) ›</a></div>
+    <div class="mut" style="font-size:13px;margin-bottom:8px">Active un dash : il s'affiche sur l'écran du PC, fond transparent, et s'ouvre tout seul quand un jeu tourne.${O.app ? "" : " (Il faut RSIM.exe à jour sur le PC.)"}</div>` +
+    rows.map(d => { const o = byDash[d.id], on = !!(o && o.on);
+      return `<div style="display:flex;gap:8px;align-items:center;padding:8px 4px;border-top:1px solid #262a31;flex-wrap:wrap">
+        <button data-ovt="${esc(d.id)}" style="min-width:64px" class="${on ? "pri" : ""}">${on ? "ON" : "OFF"}</button>
+        <b style="flex:1;min-width:140px">${esc(d.name)}${d.id === cur ? ' <span style="color:#E10600;font-size:12px">· ce dash</span>' : ""}</b>
+        <select data-ovp="${esc(d.id)}" ${o ? "" : "disabled"}>${OVPOS.map(([v, n]) => `<option value="${v}" ${o && o.x == null && o.pos === v ? "selected" : ""}>${n}</option>`).join("")}${o && o.x != null ? '<option selected value="">Où je l\'ai mis</option>' : ""}</select>
+        <input type="range" min="0.2" max="2" step="0.05" value="${o ? o.scale || 1 : 1}" data-ovs="${esc(d.id)}" ${o ? "" : "disabled"} title="Taille" style="width:110px"></div>`; }).join("");
+  $("ovPlace").onclick = () => ovPost({ do: "place", on: !O.place }).then(ovSheet);
+  $("ovl").querySelectorAll("[data-ovt]").forEach(b => b.onclick = async () => { const id = b.dataset.ovt, o = byDash[id];
+    if (id === cur && JSON.stringify(D) !== SAVED) await save();
+    if (o) await ovPost({ do: "set", id: o.id, on: !o.on });
+    else { const n = (L.find(x => x.id === id) || {}).name || "Dash"; await ovPost({ do: "add", name: n, dash: id, games: ["*"], pos: "bottomright", scale: 0.5 }); }
+    ovSheet(); });
+  $("ovl").querySelectorAll("[data-ovp]").forEach(e => e.onchange = () => e.value && ovPost({ do: "set", id: byDash[e.dataset.ovp].id, pos: e.value }).then(ovSheet));
+  $("ovl").querySelectorAll("[data-ovs]").forEach(e => e.onchange = () => ovPost({ do: "set", id: byDash[e.dataset.ovs].id, scale: +e.value }));
+}
+
+const BACK = Q.get("back") === "live", BACKOV = Q.get("back") === "overlays";                 /* ouvert depuis le dash (appui long) : retour direct au dash */
+$("hBack").onclick = () => { if (D && $("ed").style.display !== "none") { if (JSON.stringify(D) !== SAVED && !confirm("Quitter sans enregistrer les derniers changements ?")) return;
+    if (BACK || BACKOV) { location.href = BACKOV ? "overlays.html" : "live.html"; return; } D = null; history.replaceState(null, "", "editor.html"); home(); } else location.href = BACKOV ? "overlays.html" : BACK ? "live.html" : "hub.html#dashes"; };
+/* ouverture directe : editor.html?id=<dash> */
+(async () => { if (Q.get("id")) { try { const d = await (await fetch("api/dashboard?id=" + encodeURIComponent(Q.get("id")))).json(); if (d && d.pages) return open(d); } catch (e) {} } home(); })();
+</script>
+</body>
+</html>

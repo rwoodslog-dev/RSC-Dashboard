@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Studio en direct</title>
+<!-- Studio en direct : camera du telephone (webcam Iriun / DroidCam...) + ecran du jeu incruste en temps reel
+     dans l'ecran filme + elements par-dessus (dashs, overlays, trace de la carte). Enregistre directement dans RSIM. -->
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --r:#ff3b30; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:14px/1.4 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:8px; padding:8px 14px; background:var(--p); border-bottom:1px solid var(--b); flex-wrap:wrap; }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:18px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:5px 9px; }
+  button { cursor:pointer; } button.on, .pri { background:#1d6fe0; border-color:#1d6fe0; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:14px; padding:12px 14px; }
+  .panel { background:var(--p); border:1px solid var(--b); border-radius:10px; padding:10px 12px; max-height:calc(100vh - 76px); overflow:auto; }
+  .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:10px; } .tabs button { padding:7px 2px; font-size:13px; }
+  .tab { display:none; } .tab.on { display:block; }
+  .hint { color:var(--m); font-size:12.5px; margin:4px 0; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; } .row > select { flex:1; min-width:0; }
+  label.s { color:var(--m); font-size:12px; display:flex; justify-content:space-between; margin-top:6px; } label.s span { color:var(--t); }
+  input[type=range] { width:100%; padding:0; }
+  .chk { display:flex; gap:7px; align-items:center; margin-top:6px; cursor:pointer; }
+  details { margin-top:8px; } summary { cursor:pointer; color:var(--a); font-size:13px; }
+  .el { display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid var(--b); border-radius:8px; margin-top:5px; background:var(--p2); }
+  .el.sel { border-color:var(--a); } .el b { flex:1; font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .el button { padding:2px 8px; }
+  .stage { position:relative; justify-self:center; height:calc(100vh - 86px); background:#000; border-radius:10px; overflow:hidden; box-shadow:0 0 0 1px var(--b); }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+  #ov { touch-action:none; }
+  #rec { background:#3a1416; border-color:var(--r); font-weight:700; font-size:16px; padding:7px 16px; } #rec.on { background:var(--r); }
+  #tm { color:var(--r); font-weight:700; font-variant-numeric:tabular-nums; }
+  .recdot { position:absolute; top:12px; left:12px; background:var(--r); color:#fff; font-weight:700; padding:3px 10px; border-radius:6px; display:none; z-index:2; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#1d6fe0; padding:8px 16px; border-radius:8px; display:none; z-index:9; }
+  .frames { position:fixed; left:-30000px; top:0; } .frames iframe { border:0; background:transparent; display:block; }
+  body.full header, body.full .panel { display:none; } body.full main { display:block; padding:0; } body.full .stage { height:100vh; border-radius:0; margin:auto; }
+  body.full .recdot { display:none !important; }
+  body.edit .stage { height:calc(100vh - 136px); }
+</style>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="rsc.css">
+</head>
+<body>
+<header>
+  <a href="videos.html">← Capture vidéo</a><h1>📡 Studio</h1>
+  <span class="hint" id="info" style="margin-left:auto"></span>
+  <button id="bFull">⛶ Plein écran</button>
+  <span id="tm"></span><button id="rec">⏺ Enregistrer</button>
+</header>
+<main>
+  <div class="panel">
+    <div class="tabs"><button data-t="cam" class="on">📱 Caméra</button><button data-t="scr">🖥 Écran</button><button data-t="els">➕ Éléments</button><button data-t="rec">⚙ Vidéo</button></div>
+
+    <div class="tab on" id="t_cam">
+      <div class="row"><select id="kDev"></select><button id="bCam" class="pri">▶</button></div>
+      <div class="row"><select id="kRot"><option value="0">Rotation 0°</option><option value="90">Rotation 90°</option><option value="180">Rotation 180°</option><option value="270">Rotation 270°</option></select>
+        <label class="chk" style="margin:0"><input type="checkbox" id="kMir"> Miroir</label></div>
+      <div class="hint">🖱 Dans l'aperçu : <b>glisse</b> pour déplacer l'image, <b>molette</b> pour zoomer.</div>
+      <label class="s">Zoom <span id="v_zoom"></span></label><input type="range" id="k_zoom" min="1" max="4" step="0.01">
+      <div class="row"><button id="bCenter">⌖ Recentrer</button></div>
+      <label class="chk"><input type="checkbox" id="kStab"> Stabiliser la luminosité</label>
+      <label class="s">Luminosité <span id="v_bri"></span></label><input type="range" id="k_bri" min="-0.5" max="0.5" step="0.01">
+      <label class="s">Contraste <span id="v_con"></span></label><input type="range" id="k_con" min="0.5" max="2" step="0.01">
+      <details><summary>Plus de réglages d'image</summary>
+        <label class="s">Saturation <span id="v_sat"></span></label><input type="range" id="k_sat" min="0" max="2" step="0.01">
+        <label class="s">Gamma (ombres) <span id="v_gam"></span></label><input type="range" id="k_gam" min="0.5" max="2" step="0.01">
+        <label class="s">Température <span id="v_temp"></span></label><input type="range" id="k_temp" min="-1" max="1" step="0.01">
+        <label class="s">Netteté <span id="v_sharp"></span></label><input type="range" id="k_sharp" min="0" max="2" step="0.01">
+        <div class="row"><select id="kRes"><option value="1280x720">720p</option><option value="1920x1080">1080p</option><option value="2560x1440">1440p</option></select>
+          <select id="kCfps"><option value="30">30 i/s</option><option value="60">60 i/s</option></select></div>
+        <div class="row"><button id="bResetImg">Image d'origine</button></div>
+      </details>
+      <div class="hint" style="margin-top:10px">Téléphone en webcam : appli <b>Iriun Webcam</b> (téléphone + PC). Mise au point et exposition se bloquent dans l'appli du téléphone.</div>
+    </div>
+
+    <div class="tab" id="t_scr">
+      <div class="row"><button id="bScr" class="pri">🖥 Choisir l'écran du jeu</button><label class="chk" style="margin:0"><input type="checkbox" id="kScrOn"> Afficher</label></div>
+      <div class="hint">Prends l'onglet « Écran entier » et coche « Partager l'audio du système ». Jeu en <b>plein écran fenêtré</b>.</div>
+      <div class="row"><button id="mCorner" class="on">⬚ 4 coins</button><button id="mPaint">🖌 Ce qui est devant</button></div>
+      <div class="row" id="paintRow" style="display:none"><button id="pKeep" class="on">Garder</button><button id="pErase">Effacer</button>
+        <input type="range" id="pSize" min="5" max="150" value="45" style="flex:1"><button id="pClear">Tout effacer</button></div>
+      <label class="s">Luminosité de l'écran <span id="vSb"></span></label><input type="range" id="kSb" min="0.4" max="1.4" step="0.01">
+      <label class="s">Zoom dans l'écran <span id="vSz"></span></label><input type="range" id="kSz" min="1" max="1.6" step="0.01">
+      <label class="s">Bords adoucis <span id="vSf"></span></label><input type="range" id="kSf" min="0" max="6" step="0.1">
+      <label class="s">Netteté de l'écran <span id="vSsh"></span></label><input type="range" id="kSsh" min="0" max="2" step="0.05">
+      <label class="s">Grain de la vidéo (rendu caméra) <span id="vGr"></span></label><input type="range" id="kGr" min="0" max="1" step="0.05">
+    </div>
+
+    <div class="tab" id="t_els">
+      <div class="hint">Glisse les éléments dans l'aperçu, coin ◢ pour la taille.</div>
+      <div class="row"><button id="bAdd" class="pri" style="flex:1">➕ Ajouter un élément (carte, dash, overlay, compteur…)</button></div>
+      <div id="elList"></div>
+      <div id="elEdit"></div>
+    </div>
+
+    <div class="tab" id="t_rec">
+      <label class="chk"><input type="checkbox" id="kSep"> <b>Enregistrer séparément puis assembler</b> (conseillé : aucune latence en jeu)</label>
+      <div class="hint">L'écran et la caméra sont enregistrés à part par RSIM pendant que tu roules. Ensuite : <b>Capture vidéo → 🎬 Assembler la dernière vidéo</b>, tu places l'écran et tes éléments sur la vraie vidéo, puis tu exportes (<b>…_studio.mp4</b>).</div>
+      <label class="chk"><input type="checkbox" id="kAuto"> Assembler tout seul à l'arrêt (sans passer par l'étape de réglage)</label>
+      <div class="row"><button id="bReasm">🎬 Assembler la dernière vidéo</button></div>
+      <div class="row"><select id="kOut"><option value="1080x1920">Portrait 1080×1920</option><option value="720x1280">Portrait 720×1280</option><option value="1920x1080">Paysage 1920×1080</option></select></div>
+      <div class="row"><select id="kOfps"><option value="native">i/s de l'écran du jeu (natif)</option><option value="60">60 i/s</option><option value="30">30 i/s</option></select>
+        <select id="kMbps"><option value="8">8 Mb/s</option><option value="16">16 Mb/s</option><option value="30">30 Mb/s</option><option value="50">50 Mb/s</option></select></div>
+      <label class="chk"><input type="checkbox" id="kFollow"> Démarrer / arrêter avec ⏺ de RSIM</label>
+      <div class="row"><select id="kMic"><option value="">Pas de micro</option></select></div>
+    </div>
+    <div class="hint" id="recSt" style="margin-top:12px"></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px;justify-self:center;align-items:center">
+  <div id="tl" style="display:none;gap:8px;align-items:center;width:100%">
+    <button id="tPlay" class="pri" style="min-width:48px">▶</button><input type="range" id="tPos" min="0" max="1000" value="0" style="flex:1"><span id="tTime" class="hint" style="min-width:90px;text-align:right">0:00</span>
+  </div>
+  <div class="stage" id="stage"><canvas id="out"></canvas><canvas id="ov"></canvas><div class="recdot" id="recDot">● REC</div>
+    <div class="recdot" id="pauseWarn" style="top:44px;background:#b36b00">⚠ Image figée un moment (PC trop chargé ?) : baisse la qualité ou les i/s</div></div></div>
+</main>
+<div class="frames" id="frames"></div>
+<div id="pick" style="position:fixed;inset:4vh 4vw;z-index:20;display:none;border:1px solid #232c37;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)"><iframe id="pickF" style="width:100%;height:100%;border:0;background:#0b0e12"></iframe></div>
+<div class="toast" id="toast"></div>
+<canvas id="gl" style="display:none"></canvas>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const EDIT = new URLSearchParams(location.search).get("f") || "";      // mode assemblage d'une video deja enregistree
+const LOG = m => { try { fetch("api/studio/log", { method: "POST", body: String(m).slice(0, 500) }); } catch (e) {} };
+addEventListener("error", e => LOG("erreur : " + e.message + " (" + (e.lineno || "") + ")"));
+addEventListener("unhandledrejection", e => LOG("erreur : " + (e.reason && e.reason.message || e.reason)));
+const toast = s => { const t = $("toast"); t.textContent = s; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2200); };
+const DEF = { dev: "", res: "1920x1080", cfps: "30", rot: 0, mir: false, bri: 0, con: 1, sat: 1, gam: 1, temp: 0, sharp: 0.3, zoom: 1, px: 0, py: 0,
+  stab: true, sep: true, autoAsm: false, camName: "", out: "1080x1920", ofps: "native", mbps: "16", scrOn: true, sb: 0.9, sz: 1, sf: 1.5, follow: true, mic: "",
+  pts: [[0.25, 0.25], [0.8, 0.27], [0.8, 0.55], [0.25, 0.52]], els: [] };
+let S; try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("rsimStudio") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
+let MASKURL = "";
+let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem("rsimStudio", JSON.stringify(S)); } catch (e) {}
+  fetch("api/studio/cfg", { method: "POST", body: JSON.stringify(Object.assign({}, S, { mask: MASKURL })) }).catch(() => {}); }, 600); };
+const FMT = { zoom: v => (+v).toFixed(2) + "×", bri: v => (v > 0 ? "+" : "") + Math.round(v * 100), con: v => (+v).toFixed(2), sat: v => (+v).toFixed(2),
+  gam: v => (+v).toFixed(2), temp: v => (v > 0 ? "+" : "") + Math.round(v * 100), sharp: v => (+v).toFixed(2) };
+function fillUi() {
+  for (const k in FMT) { $("k_" + k).value = S[k]; $("v_" + k).textContent = FMT[k](S[k]); }
+  $("kRes").value = S.res; $("kCfps").value = S.cfps; $("kRot").value = S.rot; $("kMir").checked = S.mir; $("kStab").checked = S.stab; $("kSep").checked = S.sep !== false; $("kAuto").checked = !!S.autoAsm;
+  $("kOut").value = S.out; $("kOfps").value = S.ofps; $("kMbps").value = S.mbps; $("kScrOn").checked = S.scrOn; $("kFollow").checked = S.follow;
+  $("kSb").value = S.sb; $("vSb").textContent = Math.round(S.sb * 100) + " %"; $("kSz").value = S.sz; $("vSz").textContent = (+S.sz).toFixed(2) + "×";
+  $("kSsh").value = S.ssh ?? 0.6; $("vSsh").textContent = (+(S.ssh ?? 0.6)).toFixed(2); $("kGr").value = S.grain ?? 0.25; $("vGr").textContent = Math.round((S.grain ?? 0.25) * 100) + " %";
+  $("kSf").value = S.sf; $("vSf").textContent = (+S.sf).toFixed(1);
+}
+for (const k in FMT) $("k_" + k).oninput = e => { S[k] = +e.target.value; $("v_" + k).textContent = FMT[k](S[k]); save(); };
+$("bResetImg").onclick = () => { for (const k of ["bri", "con", "sat", "gam", "temp", "sharp"]) S[k] = DEF[k]; fillUi(); save(); };
+$("bCenter").onclick = () => { S.px = 0; S.py = 0; save(); };
+$("kStab").onchange = e => { S.stab = e.target.checked; save(); };
+$("kAuto").onchange = e => { S.autoAsm = e.target.checked; save(); };
+$("kSep").onchange = e => { S.sep = e.target.checked; save(); if (S.sep) camForRsim(); };
+$("kRot").onchange = e => { S.rot = +e.target.value; save(); };
+$("kMir").onchange = e => { S.mir = e.target.checked; save(); };
+$("kRes").onchange = e => { S.res = e.target.value; save(); if (CAM.srcObject) startCam(); };
+$("kCfps").onchange = e => { S.cfps = e.target.value; save(); if (CAM.srcObject) startCam(); };
+$("kOut").onchange = e => { S.out = e.target.value; save(); layout(); };
+$("kOfps").onchange = e => { S.ofps = e.target.value; save(); };
+$("kMbps").onchange = e => { S.mbps = e.target.value; save(); };
+$("kScrOn").onchange = e => { S.scrOn = e.target.checked; save(); };
+$("kFollow").onchange = e => { S.follow = e.target.checked; save(); };
+$("kSb").oninput = e => { S.sb = +e.target.value; $("vSb").textContent = Math.round(S.sb * 100) + " %"; save(); };
+$("kSz").oninput = e => { S.sz = +e.target.value; $("vSz").textContent = S.sz.toFixed(2) + "×"; save(); };
+$("kSsh").oninput = e => { S.ssh = +e.target.value; $("vSsh").textContent = S.ssh.toFixed(2); save(); };
+$("kGr").oninput = e => { S.grain = +e.target.value; $("vGr").textContent = Math.round(S.grain * 100) + " %"; save(); };
+$("kSf").oninput = e => { S.sf = +e.target.value; $("vSf").textContent = S.sf.toFixed(1); save(); };
+$("kMic").onchange = e => { S.mic = e.target.value; save(); };
+let TAB = "cam";
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { TAB = b.dataset.t;
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.id === "t_" + TAB)); });
+
+/* ---------- sources ---------- */
+const CAM = document.createElement("video"), SCR = document.createElement("video");
+for (const v of [CAM, SCR]) { v.muted = true; v.playsInline = true; v.autoplay = true; }
+async function listDevs() {
+  const d = await navigator.mediaDevices.enumerateDevices();
+  const cams = d.filter(x => x.kind === "videoinput"), mics = d.filter(x => x.kind === "audioinput");
+  $("kDev").innerHTML = cams.length ? cams.map((c, i) => `<option value="${c.deviceId}">${c.label || "Caméra " + (i + 1)}</option>`).join("") : "<option value=''>Aucune caméra</option>";
+  const pick = cams.find(c => c.deviceId === S.dev) || cams.find(c => /iriun|droidcam|ivcam|virtual|phone|camo/i.test(c.label)) || cams[0];
+  if (pick) $("kDev").value = pick.deviceId;
+  $("kMic").innerHTML = "<option value=''>Pas de micro</option>" + mics.map((m, i) => `<option value="${m.deviceId}">🎤 ${m.label || "Micro " + (i + 1)}</option>`).join("");
+  $("kMic").value = mics.some(m => m.deviceId === S.mic) ? S.mic : "";
+}
+async function startCam() {
+  if (CAM.srcObject) CAM.srcObject.getTracks().forEach(t => t.stop());
+  const [w, h] = S.res.split("x").map(Number);
+  S.dev = $("kDev").value; save();
+  try {
+    CAM.srcObject = await navigator.mediaDevices.getUserMedia({ video: { deviceId: S.dev ? { exact: S.dev } : undefined, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: +S.cfps } }, audio: false });
+    await CAM.play(); const st = CAM.srcObject.getVideoTracks()[0].getSettings();
+    const lb = (CAM.srcObject.getVideoTracks()[0].label || "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "");
+    if (lb && lb !== S.camName) { S.camName = lb; save(); }
+    if (S.sep) camForRsim();
+    $("info").textContent = `Caméra ${st.width}×${st.height} · ${Math.round(st.frameRate || 0)} i/s`;
+    listDevs();
+  } catch (e) { toast("Caméra impossible : " + e.message); }
+}
+$("bCam").onclick = startCam;
+$("kDev").onchange = startCam;
+$("bScr").onclick = async () => {
+  try {
+    if (SCR.srcObject) SCR.srcObject.getTracks().forEach(t => t.stop());
+    SCR.srcObject = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60, cursor: "never" }, audio: true, selfBrowserSurface: "exclude", systemAudio: "include" });
+    await SCR.play(); toast(SCR.srcObject.getAudioTracks().length ? "Écran + son du jeu" : "Écran (sans le son)");
+  } catch (e) { toast("Écran non partagé"); }
+};
+
+/* ---------- rendu WebGL ---------- */
+const gl = $("gl").getContext("webgl2", { preserveDrawingBuffer: true, antialias: false });
+const VS = `#version 300 es
+in vec2 a; out vec2 v; void main(){ v = vec2(a.x*.5+.5, .5-a.y*.5); gl_Position = vec4(a,0,1); }`;
+const FS = `#version 300 es
+precision highp float; in vec2 v; out vec4 o;
+uniform sampler2D cam, scr, msk; uniform vec2 O, V, pan; uniform float k; uniform int rot; uniform bool mir, hasCam, hasScr;
+uniform float bri, con, sat, gam, temp, sharp, sb, sz, sf, expo, ssh, grain, tm; uniform mat3 H; uniform vec2 SV;
+vec2 camUv(vec2 p){                       // pixel de sortie -> coordonnees dans l'image brute de la camera
+  vec2 d = (p*O - O*.5)/k + pan;
+  if (mir) d.x = -d.x;
+  if (rot==90) d = vec2(d.y, -d.x); else if (rot==180) d = -d; else if (rot==270) d = vec2(-d.y, d.x);
+  return (d + V*.5)/V; }
+vec3 grade(vec3 c){
+  c = pow(max(c, 0.), vec3(1./gam));
+  c = (c - .5)*con + .5 + bri;
+  float l = dot(c, vec3(.299,.587,.114)); c = mix(vec3(l), c, sat);
+  c += vec3(.06,.0,-.06)*temp; return clamp(c, 0., 1.); }
+void main(){
+  vec3 c = vec3(0);
+  if (hasCam) {
+    vec2 u = camUv(v), t = 1./V;
+    c = texture(cam, u).rgb;
+    if (sharp > .01) { vec3 b = (texture(cam, u+vec2(t.x,0)).rgb + texture(cam, u-vec2(t.x,0)).rgb + texture(cam, u+vec2(0,t.y)).rgb + texture(cam, u-vec2(0,t.y)).rgb)*.25; c += (c-b)*sharp; }
+    c = grade(c*expo);
+  }
+  if (hasScr) {
+    vec3 h = H*vec3(v,1.); vec2 s = h.xy/h.z;                 // point de l'image du jeu qui tombe ici
+    vec2 px = fwidth(s)*(1.+sf);
+    float inside = smoothstep(0., px.x, s.x)*smoothstep(0., px.x, 1.-s.x)*smoothstep(0., px.y, s.y)*smoothstep(0., px.y, 1.-s.y);
+    float a = inside*(1. - texture(msk, v).r);
+    vec2 q = .5 + (clamp(s,0.,1.) - .5)/sz;
+    vec3 sc = texture(scr, q).rgb;
+    if (ssh > .02) { vec2 st = 1./SV; vec3 sbl = (texture(scr, q+vec2(st.x,0)).rgb + texture(scr, q-vec2(st.x,0)).rgb + texture(scr, q+vec2(0,st.y)).rgb + texture(scr, q-vec2(0,st.y)).rgb)*.25; sc += (sc-sbl)*ssh; }
+    c = mix(c, clamp(sc,0.,1.)*sb, a);
+  }
+  if (grain > .02) { float n = fract(sin(dot(v*O + tm, vec2(12.9898,78.233)))*43758.5453); c += (n-.5)*grain*.16; }
+  o = vec4(clamp(c,0.,1.), 1.); }`;
+function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const al = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(pr, n);
+function tex(unit) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); return t; }
+const tCam = tex(0), tScr = tex(1), tMsk = tex(2);
+gl.uniform1i(U("cam"), 0); gl.uniform1i(U("scr"), 1); gl.uniform1i(U("msk"), 2);
+
+/* zone « devant l'ecran » : masque peint (blanc = garde la camera) */
+const MK = document.createElement("canvas"), mx = MK.getContext("2d");
+let mskDirty = true;
+function loadMask() { const d = MASKURL || localStorage.getItem("rsimStudioMask"); if (!d) return; MASKURL = d; const im = new Image(); im.onload = () => { mx.clearRect(0, 0, MK.width, MK.height); mx.drawImage(im, 0, 0, MK.width, MK.height); mskDirty = true; }; im.src = d; }
+let mskT; const saveMask = () => { clearTimeout(mskT); mskT = setTimeout(() => { MASKURL = MK.toDataURL("image/png"); try { localStorage.setItem("rsimStudioMask", MASKURL); } catch (e) {} save(); }, 500); };
+
+/* homographie : coin du jeu (0..1) -> point de la video finale, puis inverse */
+function sq2quad(p) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+}
+function inv3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+}
+const OUT = $("out"), oxc = OUT.getContext("2d");
+let OW = 1080, OH = 1920;
+function sizeOv() { $("ov").width = $("stage").clientWidth * devicePixelRatio; $("ov").height = $("stage").clientHeight * devicePixelRatio; }
+function layout() {
+  [OW, OH] = S.out.split("x").map(Number);
+  $("gl").width = OW; $("gl").height = OH; OUT.width = OW; OUT.height = OH; MK.width = Math.round(OW / 2); MK.height = Math.round(OH / 2); loadMask();
+  const st = $("stage"); st.style.aspectRatio = OW + "/" + OH;
+  st.style.height = OW > OH ? "auto" : ""; st.style.width = OW > OH ? "100%" : "";
+  sizeOv(); ELS.forEach(e => e.fr && sizeFrame(e));
+}
+addEventListener("resize", sizeOv);
+let camK = 1, camFx = 0, camFy = 0;
+let lastF = 0, frozen = 0, fpsN = 0, fpsT = 0, fpsV = 0, costT = 0;
+let EI = null;                                       // mode assemblage : infos de la video (camera, decalage, telemetrie)
+const NUMK = ["rpm", "speed", "throttle", "brake", "clutch", "steer", "posX", "posZ", "cur", "delta", "fuel"];
+function teleAt(T, t) {
+  if (!T || !T.length) return {}; let lo = 0, hi = T.length - 1;
+  if (t <= T[0][0]) return T[0][1]; if (t >= T[hi][0]) return T[hi][1];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m][0] <= t) lo = m; else hi = m; }
+  const a = T[lo], b = T[hi], f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]), o = Object.assign({}, f < 0.5 ? a[1] : b[1]);
+  for (const k of NUMK) if (typeof a[1][k] === "number" && typeof b[1][k] === "number") o[k] = a[1][k] + (b[1][k] - a[1][k]) * f;
+  return o;
+}
+const MST = () => (EI && EI.noScr ? CAM : SCR);       // video qui mene la lecture (camera seule en « telemetrie seule »)
+function editSync() {
+  if (!EI) return;
+  if (EI.noScr) {                                    // telemetrie seule : la camera est la reference, t = temps de la telemetrie
+    const t = (CAM.currentTime || 0) + EI.off;
+    for (const A of [EI.aud, EI.mic]) if (A) {       // son du jeu (et micro) enregistres avec la telemetrie (temps 0 = debut)
+      if (Math.abs(A.currentTime - t) > (CAM.paused ? 0.03 : 0.25)) try { A.currentTime = Math.max(0, t); } catch (e) {}
+      if (CAM.paused !== A.paused) { if (CAM.paused) A.pause(); else A.play().catch(() => {}); } }
+    F = Object.assign({}, EI.base, teleAt(EI.tele, t + EI.toff));
+    if (!tDrag) $("tPos").value = Math.round(t / (EI.dur || 1) * 1000);
+    $("tTime").textContent = mmss(t) + " / " + mmss(EI.dur || 0); $("tPlay").textContent = CAM.paused ? "▶" : "⏸"; return;
+  }
+  const t = SCR.currentTime || 0, want = t - EI.off;
+  if (want >= 0 && Math.abs((CAM.currentTime || 0) - want) > (SCR.paused ? 0.03 : 0.2)) try { CAM.currentTime = want; } catch (e) {}
+  if (SCR.paused !== CAM.paused) { if (SCR.paused) CAM.pause(); else if (want >= 0) CAM.play().catch(() => {}); }
+  F = Object.assign({}, EI.base, teleAt(EI.tele, t + EI.toff));
+  if (!tDrag) $("tPos").value = Math.round(t / (EI.dur || 1) * 1000);
+  $("tTime").textContent = mmss(t) + " / " + mmss(EI.dur || 0); $("tPlay").textContent = SCR.paused ? "▶" : "⏸";
+}
+const mmss = x => `${x / 60 | 0}:${String(x % 60 | 0).padStart(2, "0")}`;
+let tDrag = false;
+$("tPlay").onclick = () => MST().paused ? MST().play() : MST().pause();
+$("tPos").oninput = e => { tDrag = true; if (EI) MST().currentTime = Math.max(0, +e.target.value / 1000 * (EI.dur || 0) - (EI.noScr ? EI.off : 0)); };
+$("tPos").onchange = () => { tDrag = false; };
+async function editLoad() {
+  const info = await (await fetch("api/video?f=" + encodeURIComponent(EDIT), { cache: "no-store" })).json();
+  const cams = info.cams || [], want = (S.camName || "").toLowerCase();
+  const cam = cams.find(c => want && (c.name || "").toLowerCase() === want) || cams.find(c => /iriun|droidcam|ivcam|camo|studio/i.test((c.name || "") + (c.file || ""))) || cams[0];
+  if (!cam) { $("recSt").innerHTML = "⚠ Cette vidéo n'a pas de caméra enregistrée avec elle."; return; }
+  EI = { off: +cam.off || 0, dur: info.duration || 0, tele: info.tele || [], toff: info.offset || 0,
+    base: { connected: true, game: info.game || "", car: info.car || "", track: info.track || "", profile: info.profile || "", autoProfile: info.profile || "", page: 0 } };
+  CAM.srcObject = null; SCR.srcObject = null; CAM.muted = true; SCR.muted = false; CAM.preload = SCR.preload = "auto";
+  EI.noScr = info.kind === "tele";
+  CAM.src = "media/" + encodeURIComponent(cam.file);
+  if (EI.noScr) { if (info.audio) { EI.aud = new Audio("media/" + encodeURIComponent(info.audio)); EI.aud.preload = "auto"; }
+    if (info.mic) { EI.mic = new Audio("media/" + encodeURIComponent(info.mic)); EI.mic.preload = "auto"; }
+    $("info").textContent = "Assemblage : caméra + télémétrie" + (info.audio ? " + son" : "") + " (sans écran)"; CAM.addEventListener("loadeddata", () => { CAM.currentTime = 2; }, { once: true }); return; }
+  SCR.src = "media/" + encodeURIComponent(EDIT);
+  SCR.addEventListener("loadeddata", () => { SCR.currentTime = Math.min(3, (EI.dur || 6) / 3); }, { once: true });
+  $("info").textContent = "Assemblage : " + (info.car || info.game || EDIT) + " · " + mmss(EI.dur);
+}
+function frame() {
+  if (EDIT) editSync();
+  if (PAUSED) { if (!frame.p) { frame.p = 1; oxc.fillStyle = "rgba(0,0,0,.6)"; oxc.fillRect(0, 0, OW, OH); oxc.fillStyle = "#fff"; oxc.font = `bold ${OW / 20}px Segoe UI`;
+      oxc.textAlign = "center"; oxc.fillText("⏺ Enregistrement en cours", OW / 2, OH / 2); oxc.textAlign = "left"; } return; }
+  frame.p = 0;
+  const t0 = performance.now(); fpsN++;
+  if (t0 - fpsT > 2000) { fpsV = Math.round(fpsN * 1000 / (t0 - fpsT)); fpsN = 0; fpsT = t0;
+    const low = !EDIT && fpsV < (S.ofps === "native" ? 60 : +S.ofps || 30) * 0.75;
+    if (!EDIT) $("info").textContent = (CAM.videoWidth ? `Caméra ${CAM.videoWidth}×${CAM.videoHeight}` : "Pas de caméra") + ` · rendu ${fpsV} i/s` + (low ? " ⚠ PC trop chargé : baisse les i/s ou la caméra" : "");
+    $("info").style.color = low ? "#ffb020" : ""; if (low && REC) LOG("rendu lent " + fpsV + " i/s, cout " + costT.toFixed(0) + " ms"); }
+  const nowF = performance.now(); if (REC && lastF && nowF - lastF > 1200) frozen = nowF; lastF = nowF;
+  $("pauseWarn").style.display = frozen && nowF - frozen < 15000 ? "block" : "none";
+  gl.viewport(0, 0, OW, OH);
+  const hasCam = CAM.readyState >= 2 && CAM.videoWidth, hasScr = S.scrOn && SCR.readyState >= 2 && SCR.videoWidth;
+  if (hasCam) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tCam); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, CAM); }
+  if (hasScr) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tScr); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, SCR); }
+  if (mskDirty) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tMsk); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, MK); mskDirty = false; }
+  const VW = CAM.videoWidth || 1, VH = CAM.videoHeight || 1, side = S.rot === 90 || S.rot === 270, EW = side ? VH : VW, EH = side ? VW : VH;
+  const k = Math.max(OW / EW, OH / EH) * S.zoom, fx = Math.max(0, (EW - OW / k) / 2), fy = Math.max(0, (EH - OH / k) / 2);
+  camK = k; camFx = fx; camFy = fy;
+  gl.uniform2f(U("O"), OW, OH); gl.uniform2f(U("V"), VW, VH); gl.uniform1f(U("k"), k); gl.uniform2f(U("pan"), S.px * fx, S.py * fy);
+  gl.uniform1i(U("rot"), S.rot); gl.uniform1i(U("mir"), S.mir ? 1 : 0); gl.uniform1i(U("hasCam"), hasCam ? 1 : 0); gl.uniform1i(U("hasScr"), hasScr ? 1 : 0);
+  for (const n of ["bri", "con", "sat", "gam", "temp", "sharp", "sb", "sz", "sf"]) gl.uniform1f(U(n), +S[n]);
+  gl.uniform1f(U("expo"), hasCam ? stabGain() : 1);
+  gl.uniform1f(U("ssh"), +(S.ssh ?? 0.6)); gl.uniform1f(U("grain"), +(S.grain ?? 0.25)); gl.uniform1f(U("tm"), (performance.now() / 37) % 997);
+  gl.uniform2f(U("SV"), SCR.videoWidth || 1920, SCR.videoHeight || 1080);
+  const P = S.pts, Hm = inv3(sq2quad([P[0], P[1], P[2], P[3]]));
+  gl.uniformMatrix3fv(U("H"), true, new Float32Array(Hm));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  oxc.globalAlpha = 1; oxc.drawImage($("gl"), 0, 0);          // image finale = camera + ecran, puis les elements par-dessus
+  drawEls(nowF);
+  overlay(); costT = performance.now() - t0;
+}
+/* ---------- stabilisation de la luminosite : la luminosite moyenne de la camera est mesuree en continu ;
+   les sauts rapides (exposition auto du telephone) sont compenses, les vrais changements lents sont suivis ---------- */
+const LM = document.createElement("canvas"); LM.width = 32; LM.height = 18; const lx = LM.getContext("2d", { willReadFrequently: true });
+let lumCur = 0, lumRef = 0, lumN = 0, lumT = 0;
+function stabGain() {
+  const now = performance.now();
+  if (now - lumT > 66) {                                         // ~15 mesures par seconde
+    const dt = lumT ? (now - lumT) / 1000 : 0.066; lumT = now;
+    try { lx.drawImage(CAM, 0, 0, 32, 18); const d = lx.getImageData(0, 0, 32, 18).data; let m = 0;
+      for (let i = 0; i < d.length; i += 4) m += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      m = Math.max(2, m / (d.length / 4));
+      lumCur = lumN ? lumCur + (m - lumCur) * Math.min(1, dt / 0.12) : m;      // suit vite la camera
+      lumRef = lumN ? lumRef + (m - lumRef) * Math.min(1, dt / 12) : m;         // reference tres lente (12 s)
+      lumN++; } catch (e) {}
+  }
+  if (!S.stab || lumN < 5) return 1;
+  return Math.min(1.8, Math.max(0.55, lumRef / lumCur));
+}
+
+/* ---------- elements par-dessus : dashs, overlays (dessines par le moteur des dashs dans un cadre cache), trace de la carte ---------- */
+let F = {};                                      // telemetrie en direct
+let ELS = [], SELE = null;
+window.STUDIO_W = {};                            // elements de l'editeur de dash (lus par leur cadre dashov.html?el=)
+const nid = () => Math.random().toString(36).slice(2, 9);
+function sizeFrame(e) { e.fr.style.width = Math.max(40, Math.round(e.w * OW)) + "px"; e.fr.style.height = Math.max(30, Math.round(e.h * OH)) + "px"; }
+function syncEls() {                             // S.els (reglages) -> elements vivants (cadres caches)
+  const keep = new Set(S.els.map(e => e.id));
+  ELS.filter(e => !keep.has(e.id)).forEach(e => e.fr && e.fr.remove());
+  ELS = S.els.map(e => { let r = ELS.find(x => x.id === e.id); if (!r) r = { id: e.id }; Object.assign(r, e);
+    if (e.kind === "w") STUDIO_W[e.id] = e.widget;
+    if (e.kind !== "map" && !r.fr) { r.fr = document.createElement("iframe");
+      r.fr.src = "dashov.html?" + (e.kind === "w" ? "el=" + e.id : (e.kind === "dash" ? "dash=" : "id=") + encodeURIComponent(e.ref)); $("frames").appendChild(r.fr); }
+    if (r.fr) sizeFrame(r); return r; });
+  elList();
+}
+const MAPC = { blanc: "#ffffff", rouge: "#ff3b30", bleu: "#3fd0ff", jaune: "#ffd60a" };
+const MAP = { key: "", pts: null, busy: false, at: 0, sx: null, sz: null };
+function mapData() {
+  const key = (F.game || "") + "|" + (F.track || "");
+  if (!F.track || MAP.busy || (key === MAP.key && MAP.pts) || performance.now() - MAP.at < 4000) return;
+  MAP.busy = true; MAP.at = performance.now();
+  fetch("api/trackmap?game=" + encodeURIComponent(F.game || "") + "&track=" + encodeURIComponent(F.track)).then(r => r.json()).then(j => {
+    const p = (j.pts || []).filter(Boolean); MAP.key = key; MAP.pts = p.length > 20 ? p : null; MAP.loop = !j.stage;
+    if (MAP.pts) { let a = 1e18, b = -1e18, c = 1e18, d = -1e18; for (const q of p) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); } MAP.bb = [a, b, c, d]; }
+  }).catch(() => {}).finally(() => { MAP.busy = false; });
+}
+function drawMap(c, e, x, y, w, h) {
+  mapData();
+  if (!MAP.pts) { if (!REC) { c.fillStyle = "rgba(255,255,255,.5)"; c.font = `${Math.max(14, h * 0.07)}px Segoe UI`; c.textAlign = "center";
+      c.fillText(F.track ? "Tracé en chargement…" : "Tracé : en attente du jeu", x + w / 2, y + h / 2); c.textAlign = "left"; } return; }
+  const [a, b, cz, d] = MAP.bb, m = Math.max(w, h) * 0.06, k = Math.min((w - 2 * m) / ((b - a) || 1), (h - 2 * m) / ((d - cz) || 1));
+  const ox = x + (w - (b - a) * k) / 2, oy = y + (h - (d - cz) * k) / 2, fl = !!e.flip;
+  const P = q => [ox + (q[0] - a) * k, fl ? oy + (d - q[1]) * k : oy + (q[1] - cz) * k];
+  const lw = Math.max(2, (e.lw || 6) * OW / 1080), col = MAPC[e.col] || "#fff";
+  c.lineJoin = "round"; c.lineCap = "round"; c.beginPath();
+  MAP.pts.forEach((q, i) => { const p = P(q); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); if (MAP.loop) c.closePath();
+  c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = lw * 2.2; c.stroke(); c.strokeStyle = col; c.lineWidth = lw; c.stroke();
+  if (F.posX != null) {                                       // voiture : position lissee
+    if (MAP.sx == null || Math.hypot(F.posX - MAP.sx, F.posZ - MAP.sz) > 40) { MAP.sx = F.posX; MAP.sz = F.posZ; }
+    else { MAP.sx += (F.posX - MAP.sx) * 0.25; MAP.sz += (F.posZ - MAP.sz) * 0.25; }
+    const p = P([MAP.sx, MAP.sz]); c.fillStyle = "#000"; c.beginPath(); c.arc(p[0], p[1], lw * 1.9, 0, 7); c.fill();
+    c.fillStyle = e.col === "rouge" ? "#fff" : "#ff3b30"; c.beginPath(); c.arc(p[0], p[1], lw * 1.35, 0, 7); c.fill();
+  }
+}
+function drawEls() {
+  for (const e of ELS) {
+    if (e.on === false) continue;
+    const w = e.w * OW, h = e.h * OH, x = -w / 2, y = -h / 2;
+    oxc.save(); oxc.translate((e.x + e.w / 2) * OW, (e.y + e.h / 2) * OH); if (e.rot) oxc.rotate(e.rot * Math.PI / 180);
+    oxc.globalAlpha = e.op == null ? 1 : e.op;
+    if (e.kind === "map") drawMap(oxc, e, x, y, w, h);
+    else { try { const cv = e.fr.contentDocument && e.fr.contentDocument.getElementById("cv"); if (cv && cv.width) oxc.drawImage(cv, x, y, w, h); } catch (er) {} }
+    oxc.restore();
+  }
+  oxc.globalAlpha = 1;
+}
+function loadLists() {}
+$("bAdd").onclick = () => { $("pickF").src = "dashpick.html"; $("pick").style.display = "block"; };
+addEventListener("message", ev => {
+  if (!ev.data || !("studioAdd" in ev.data)) return;
+  $("pick").style.display = "none"; $("pickF").src = "about:blank";
+  const a = ev.data.studioAdd; if (!a) return;
+  const ar = a.ar || 0.45, isMap = a.kind === "map", ww = isMap ? 0.4 : a.kind === "w" ? Math.min(0.6, Math.max(0.15, (a.widget.w || 200) / 1000 * 0.9)) : 0.9;
+  const e = { id: nid(), kind: a.kind, ref: a.ref || "", name: a.name || "Élément", widget: a.widget, x: 0.05, y: isMap ? 0.05 : 0.65, w: ww,
+    h: Math.min(0.5, ww * (isMap ? 1 : ar) * OW / OH), op: 1, on: true, rot: 0, col: "blanc", lw: 6, flip: false };
+  if (e.y + e.h > 1) e.y = Math.max(0, 1 - e.h - 0.02);
+  S.els.push(e); SELE = e.id; save(); syncEls(); elEdit();
+  document.querySelector('[data-t="els"]').click(); toast("« " + e.name + " » ajouté : glisse-le à sa place");
+});
+function elList() {
+  $("elList").innerHTML = S.els.length ? S.els.map((e, i) => `<div class="el ${e.id === SELE ? "sel" : ""}" data-id="${e.id}">
+    <input type="checkbox" data-on="${e.id}" ${e.on !== false ? "checked" : ""}><b>${e.kind === "map" ? "🗺" : e.kind === "ov" ? "🧩" : e.kind === "w" ? "🔧" : "📟"} ${e.name}</b>
+    <button data-up="${i}" title="Devant">▲</button><button data-del="${e.id}" title="Retirer">✕</button></div>`).join("") : `<div class="hint">Aucun élément pour l'instant.</div>`;
+}
+$("elList").onclick = ev => {
+  const t = ev.target, A = S.els;
+  if (t.dataset.on) { A.find(e => e.id === t.dataset.on).on = t.checked; save(); syncEls(); return; }
+  if (t.dataset.up) { const i = +t.dataset.up; if (i < A.length - 1) [A[i], A[i + 1]] = [A[i + 1], A[i]]; save(); syncEls(); return; }
+  if (t.dataset.del) { S.els = A.filter(e => e.id !== t.dataset.del); if (SELE === t.dataset.del) SELE = null; save(); syncEls(); elEdit(); return; }
+  const d = t.closest(".el"); if (d) { SELE = d.dataset.id; elList(); elEdit(); }
+};
+function elEdit() {
+  const e = S.els.find(x => x.id === SELE);
+  if (!e) { $("elEdit").innerHTML = ""; return; }
+  $("elEdit").innerHTML = `<label class="s">Rotation <span id="vEr">${e.rot || 0}°</span></label><input type="range" id="kEr" min="-180" max="180" step="1" value="${e.rot || 0}">
+    <div class="row"><button data-r="-90">↺ 90°</button><button data-r="0">0°</button><button data-r="90">↻ 90°</button><button data-r="180">180°</button></div>
+    <label class="s">Opacité <span id="vEo">${Math.round((e.op ?? 1) * 100)} %</span></label><input type="range" id="kEo" min="0.2" max="1" step="0.01" value="${e.op ?? 1}">` +
+    (e.kind === "map" ? `<div class="row"><select id="kEc">${Object.keys(MAPC).map(c => `<option ${e.col === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+      <label class="chk" style="margin:0"><input type="checkbox" id="kEf" ${e.flip ? "checked" : ""}> Retourner</label></div>
+      <label class="s">Épaisseur du trait <span id="vEl">${e.lw}</span></label><input type="range" id="kEl" min="2" max="16" step="1" value="${e.lw}">` : "");
+  const setR = v => { v = ((Math.round(v) + 540) % 360) - 180; e.rot = v; $("kEr").value = v; $("vEr").textContent = v + "°"; save(); syncEls(); };
+  $("kEr").oninput = ev => setR(+ev.target.value);
+  $("elEdit").querySelectorAll("[data-r]").forEach(b => b.onclick = () => setR(b.dataset.r === "0" ? 0 : (e.rot || 0) + +b.dataset.r));
+  $("kEo").oninput = ev => { e.op = +ev.target.value; $("vEo").textContent = Math.round(e.op * 100) + " %"; save(); syncEls(); };
+  if ($("kEc")) { $("kEc").onchange = ev => { e.col = ev.target.value; save(); syncEls(); }; $("kEf").onchange = ev => { e.flip = ev.target.checked; save(); syncEls(); };
+    $("kEl").oninput = ev => { e.lw = +ev.target.value; $("vEl").textContent = e.lw; save(); syncEls(); }; }
+}
+function connect() { if (EDIT) return; const es = new EventSource("api/stream"); let on0 = null;
+  es.onmessage = ev => { try { F = JSON.parse(ev.data); const on = !!(F.rec && F.rec.on);
+    if (on0 !== null && on !== on0) { if (S.sep) on ? sepStart(true) : (SEP && sepStop(true)); else if (S.follow) on ? recStart() : recStop(); }
+    on0 = on; } catch (x) {} };
+  es.onerror = () => { es.close(); setTimeout(connect, 1500); }; }
+connect();
+
+/* ---------- souris dans l'apercu : selon l'onglet -> deplacer la camera / coins + pinceau / elements ---------- */
+const ov = $("ov"), oc = ov.getContext("2d");
+let MODE = "corner", keep = true, dragI = -1, last = null, hover = null, drag = null;
+function overlay() {
+  const W = ov.width, H = ov.height; oc.clearRect(0, 0, W, H);
+  if (document.body.classList.contains("full")) return;
+  const dp = devicePixelRatio;
+  if (TAB === "scr" && MODE === "corner") {
+    const P = S.pts.map(p => [p[0] * W, p[1] * H]);
+    oc.strokeStyle = "#3fd0ff"; oc.lineWidth = 2 * dp; oc.beginPath(); P.forEach((p, i) => i ? oc.lineTo(...p) : oc.moveTo(...p)); oc.closePath(); oc.stroke();
+    ["HG", "HD", "BD", "BG"].forEach((n, i) => { oc.fillStyle = dragI === i ? "#fff" : "#3fd0ff"; oc.beginPath(); oc.arc(P[i][0], P[i][1], 11 * dp, 0, 7); oc.fill();
+      oc.fillStyle = "#000"; oc.font = `bold ${9 * dp}px Segoe UI`; oc.textAlign = "center"; oc.textBaseline = "middle"; oc.fillText(n, P[i][0], P[i][1]); });
+  } else if (TAB === "scr") {
+    oc.globalAlpha = 0.4; oc.drawImage(MK, 0, 0, W, H); oc.globalCompositeOperation = "source-in"; oc.fillStyle = "#28dc5a"; oc.fillRect(0, 0, W, H);
+    oc.globalCompositeOperation = "source-over"; oc.globalAlpha = 1;
+    if (hover) { oc.strokeStyle = keep ? "#28dc5a" : "#ff6060"; oc.lineWidth = 2; oc.beginPath(); oc.arc(hover[0] * W, hover[1] * H, +$("pSize").value / MK.width * W / 2, 0, 7); oc.stroke(); }
+  } else if (TAB === "els") {
+    for (const e of ELS) { if (e.on === false) continue; const w = e.w * W, h = e.h * H, x = -w / 2, y = -h / 2, s = e.id === SELE;
+      oc.save(); oc.translate((e.x + e.w / 2) * W, (e.y + e.h / 2) * H); if (e.rot) oc.rotate(e.rot * Math.PI / 180);
+      oc.setLineDash(s ? [] : [6 * dp, 5 * dp]); oc.strokeStyle = s ? "#3fd0ff" : "rgba(255,255,255,.5)"; oc.lineWidth = (s ? 2 : 1) * dp; oc.strokeRect(x, y, w, h);
+      if (s) { oc.fillStyle = "#3fd0ff"; oc.beginPath(); oc.moveTo(x + w, y + h - 18 * dp); oc.lineTo(x + w, y + h); oc.lineTo(x + w - 18 * dp, y + h); oc.fill(); }
+      oc.restore(); }
+    oc.setLineDash([]);
+  } else if (TAB === "cam" && S.zoom > 1.001 && !REC) {
+    oc.fillStyle = "rgba(0,0,0,.45)"; oc.fillRect(8 * dp, H - 30 * dp, 190 * dp, 22 * dp); oc.fillStyle = "#fff"; oc.font = `${12 * dp}px Segoe UI`;
+    oc.textBaseline = "middle"; oc.textAlign = "left"; oc.fillText("✋ glisse pour déplacer · molette = zoom", 14 * dp, H - 19 * dp);
+  }
+}
+function local(e, p) {                          // point de l'apercu -> repere de l'element (tient compte de sa rotation), en proportions
+  const cx = (e.x + e.w / 2) * OW, cy = (e.y + e.h / 2) * OH, a = -(e.rot || 0) * Math.PI / 180, dx = p[0] * OW - cx, dy = p[1] * OH - cy;
+  return [(dx * Math.cos(a) - dy * Math.sin(a)) / OW + e.w / 2, (dx * Math.sin(a) + dy * Math.cos(a)) / OH + e.h / 2];
+}
+const pos = e => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+function dab(p) {
+  const x = p[0] * MK.width, y = p[1] * MK.height, s = +$("pSize").value;
+  mx.globalCompositeOperation = keep ? "source-over" : "destination-out"; mx.fillStyle = "#fff"; mx.strokeStyle = "#fff"; mx.lineCap = "round"; mx.lineWidth = s;
+  if (last) { mx.beginPath(); mx.moveTo(last[0] * MK.width, last[1] * MK.height); mx.lineTo(x, y); mx.stroke(); }
+  mx.beginPath(); mx.arc(x, y, s / 2, 0, 7); mx.fill(); mx.globalCompositeOperation = "source-over"; last = p; mskDirty = true;
+}
+ov.addEventListener("pointerdown", e => {
+  const p = pos(e); ov.setPointerCapture(e.pointerId);
+  if (TAB === "cam") drag = { kind: "cam", p, px: S.px, py: S.py };
+  else if (TAB === "scr" && MODE === "corner") { let b = -1, bd = 0.05; S.pts.forEach((q, i) => { const d = Math.hypot((q[0] - p[0]) * OW / OH, q[1] - p[1]); if (d < bd) { bd = d; b = i; } }); dragI = b; }
+  else if (TAB === "scr") { last = null; dab(p); }
+  else if (TAB === "els") {
+    const s = S.els.find(x => x.id === SELE), hx = 20 / ov.clientWidth, hy = 20 / ov.clientHeight, ls = s && local(s, p);
+    if (s && s.on !== false && Math.abs(ls[0] - s.w) < hx && Math.abs(ls[1] - s.h) < hy) drag = { kind: "size", e: s, p, o: { ...s } };
+    else { const hit = [...S.els].reverse().find(x => { if (x.on === false) return false; const l = local(x, p); return l[0] >= 0 && l[0] <= x.w && l[1] >= 0 && l[1] <= x.h; });
+      if (hit) { SELE = hit.id; elList(); elEdit(); drag = { kind: "move", e: hit, p, o: { ...hit } }; } }
+  }
+});
+ov.addEventListener("pointermove", e => {
+  const p = pos(e); hover = p;
+  if (TAB === "scr" && MODE === "corner" && dragI >= 0) S.pts[dragI] = [+p[0].toFixed(4), +p[1].toFixed(4)];
+  else if (TAB === "scr" && MODE === "paint" && e.buttons) dab(p);
+  else if (drag && drag.kind === "cam") {                          // l'image suit la souris
+    const dx = (p[0] - drag.p[0]) * OW / camK, dy = (p[1] - drag.p[1]) * OH / camK;
+    if (camFx > 0) S.px = Math.max(-1, Math.min(1, drag.px - dx / camFx));
+    if (camFy > 0) S.py = Math.max(-1, Math.min(1, drag.py - dy / camFy));
+  } else if (drag && drag.kind === "move") { drag.e.x = drag.o.x + p[0] - drag.p[0]; drag.e.y = drag.o.y + p[1] - drag.p[1]; syncEls(); }
+  else if (drag && drag.kind === "size") {                         // taille : mesuree dans le sens de l'element (meme tourne)
+    const a = -(drag.o.rot || 0) * Math.PI / 180, dx = (p[0] - drag.p[0]) * OW, dy = (p[1] - drag.p[1]) * OH;
+    const lx = (dx * Math.cos(a) - dy * Math.sin(a)) / OW, ly = (dx * Math.sin(a) + dy * Math.cos(a)) / OH;
+    const r = drag.o.h / drag.o.w, nw = Math.max(0.05, drag.o.w + lx), nh = e.shiftKey ? Math.max(0.03, drag.o.h + ly) : nw * r;
+    drag.e.x = drag.o.x + drag.o.w / 2 - nw / 2 + (nw - drag.o.w) / 2 * Math.cos(-a) - (nh - drag.o.h) / 2 * Math.sin(-a) * OH / OW;
+    drag.e.y = drag.o.y + drag.o.h / 2 - nh / 2 + (nw - drag.o.w) / 2 * Math.sin(-a) * OW / OH + (nh - drag.o.h) / 2 * Math.cos(-a);
+    drag.e.w = nw; drag.e.h = nh; syncEls(); }
+});
+ov.addEventListener("pointerup", () => { if (dragI >= 0) { dragI = -1; save(); } if (TAB === "scr" && MODE === "paint") { last = null; saveMask(); }
+  if (drag) { drag = null; save(); } });
+ov.addEventListener("pointerleave", () => hover = null);
+ov.addEventListener("wheel", e => { if (TAB !== "cam") return; e.preventDefault();
+  S.zoom = Math.max(1, Math.min(4, S.zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06))); $("k_zoom").value = S.zoom; $("v_zoom").textContent = FMT.zoom(S.zoom); save(); }, { passive: false });
+function setMode(m) { MODE = m; $("mCorner").classList.toggle("on", m === "corner"); $("mPaint").classList.toggle("on", m === "paint"); $("paintRow").style.display = m === "paint" ? "" : "none"; }
+$("mCorner").onclick = () => setMode("corner"); $("mPaint").onclick = () => setMode("paint");
+$("pKeep").onclick = () => { keep = true; $("pKeep").classList.add("on"); $("pErase").classList.remove("on"); };
+$("pErase").onclick = () => { keep = false; $("pErase").classList.add("on"); $("pKeep").classList.remove("on"); };
+$("pClear").onclick = () => { mx.clearRect(0, 0, MK.width, MK.height); mskDirty = true; saveMask(); };
+
+/* ---------- cadence du rendu : une minuterie dans un « worker » (thread a part) que le navigateur ne ralentit pas
+   quand la page est cachee par le jeu (les minuteries normales et requestAnimationFrame, elles, s'arretent) ---------- */
+let TICK = null, busy = false;
+function startTicks() {                             // ping-pong : l'image suivante n'est demandee qu'une fois la precedente finie (jamais d'embouteillage)
+  try {
+    const src = "let iv=33;onmessage=e=>{if(e.data.iv){iv=e.data.iv;postMessage(0);return}setTimeout(()=>postMessage(0),Math.max(4,iv-e.data.took))}";
+    TICK = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    TICK.onmessage = () => { const a = performance.now(); try { frame(); } catch (e) {} TICK.postMessage({ took: performance.now() - a }); };
+    TICK.postMessage({ iv: Math.round(1000 / (S.ofps === "native" ? 60 : +S.ofps || 30)) });
+  } catch (e) { const loop = () => { frame(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+}
+$("kOfps").addEventListener("change", () => TICK && TICK.postMessage({ iv: Math.round(1000 / (S.ofps === "native" ? 60 : +S.ofps || 30)) }));
+
+/* ---------- enregistrement : image finale -> RSIM par morceaux (copie de secours telechargee si RSIM ne repond pas) ---------- */
+let REC = null, recT0 = 0, SRV_OK = false, SRV_FOLDER = "";
+function mime() { for (const m of ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"])
+  if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ""; }
+async function recStart() {
+  if (REC) return;
+  try { await recStart2(); } catch (e) { $("recSt").innerHTML = "⚠ Enregistrement impossible : " + e.message; LOG("enregistrement impossible : " + e.message); toast("Enregistrement impossible"); }
+}
+async function recStart2(attempt = 0) {
+  if (!CAM.srcObject) await startCam();
+  const st = OUT.captureStream(S.ofps === "native" ? 60 : +S.ofps), tracks = [...st.getVideoTracks()];
+  // son ramene en stereo 48 kHz : un casque « 7.1 virtuel » donne 8 canaux, que l'encodeur AAC refuse
+  const ac = new AudioContext({ sampleRate: 48000 }), dst = ac.createMediaStreamDestination(); let audio = false;
+  dst.channelCount = 2; dst.channelCountMode = "explicit"; dst.channelInterpretation = "speakers";
+  const withSound = attempt < 2;
+  if (withSound && SCR.srcObject && SCR.srcObject.getAudioTracks().length) { ac.createMediaStreamSource(new MediaStream(SCR.srcObject.getAudioTracks())).connect(dst); audio = true; }
+  if (withSound && S.mic) { try { const m = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: S.mic }, echoCancellation: false } }); ac.createMediaStreamSource(m).connect(dst); audio = true; } catch (e) { toast("Micro indisponible"); } }
+  if (audio) tracks.push(...dst.stream.getAudioTracks());
+  const pickT = l => l.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+  const mt = attempt === 1 ? pickT(["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"])
+    : attempt === 2 ? pickT(["video/mp4;codecs=avc1.640033", "video/mp4", "video/webm"]) : mime();
+  const id = Date.now().toString(36), ext = mt.includes("mp4") ? "mp4" : "webm";
+  const r = new MediaRecorder(new MediaStream(tracks), { mimeType: mt, videoBitsPerSecond: +S.mbps * 1e6, audioBitsPerSecond: 192000 });
+  let chain = Promise.resolve(), fail = !SRV_OK, retry = false; const all = [];
+  r.ondataavailable = e => { if (!e.data.size || retry) return; all.push(e.data); if (fail) return;
+    chain = chain.then(() => fetch(`api/studio/chunk?id=${id}&ext=${ext}`, { method: "POST", body: e.data }).then(x => { if (!x.ok) { fail = true; LOG("envoi refuse " + x.status); } })).catch(er => { fail = true; LOG("envoi impossible " + er.message); }); };
+  r.onstop = async () => { await chain; ac.close();
+    if (retry) return;
+    if (!all.length) { $("recSt").textContent = "⚠ Aucune image enregistrée."; return; }
+    if (!fail) { const x = await fetch(`api/studio/end?id=${id}`, { method: "POST", body: "" }).then(x => x.json()).catch(() => ({})); if (!x.ok) fail = true;
+      else { $("recSt").innerHTML = "✅ Vidéo envoyée : <b>" + x.file + "</b><br>Dossier : " + (SRV_FOLDER || "videos") + " — dans Capture vidéo d'ici quelques secondes."; return; } }
+    const a = document.createElement("a"), nm = "RSIM_studio_" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
+    a.href = URL.createObjectURL(new Blob(all, { type: mt.split(";")[0] })); a.download = nm; document.body.appendChild(a); a.click();
+    $("recSt").innerHTML = "⚠ RSIM n'a pas reçu la vidéo (redémarre RSC Dashboard). Elle a été <b>téléchargée</b> : dossier Téléchargements, " + nm + "."; };
+  r.onerror = ev => { LOG("MediaRecorder (essai " + (attempt + 1) + ", " + mt + ") : " + (ev.error && ev.error.message));
+    if (!all.length && attempt < 2) {                    // reglage refuse par l'encodeur : on relance tout seul avec le suivant
+      retry = true; REC = null; try { r.state !== "inactive" && r.stop(); } catch (e) {} ac.close();
+      recStart2(attempt + 1).catch(e => { $("recSt").textContent = "⚠ Enregistrement impossible : " + e.message; }); return; }
+    $("recSt").textContent = "⚠ Erreur d'enregistrement : " + (ev.error && ev.error.message); };
+  LOG("debut " + mt + " " + OW + "x" + OH + " " + S.ofps + " i/s " + S.mbps + " Mb/s, son " + audio + ", rendu " + fpsV + " i/s");
+  r.start(2000); REC = { r, ac }; recT0 = Date.now(); $("rec").classList.add("on"); $("rec").textContent = "⏹ Arrêter"; $("recDot").style.display = "block";
+  $("recSt").textContent = "Enregistrement " + (ext === "mp4" ? "MP4" : "WebM") + " · " + S.mbps + " Mb/s" + (audio ? " · avec son" : " · sans son") + (attempt === 2 ? " (le son a été refusé par l'encodeur)" : "");
+}
+/* ---------- enregistrement separe : RSIM enregistre l'ecran (comme ⏺) + la camera du telephone (module webcams),
+   puis assemble tout a l'arret. La page ne calcule plus rien pendant que tu roules. ---------- */
+let SEP = null, PAUSED = false;
+async function camForRsim() {                         // la camera choisie ici est enregistree par RSIM, image brute (les reglages sont appliques a l'assemblage)
+  try {
+    const j = await (await fetch("api/webcams", { cache: "no-store" })).json(), want = (S.camName || "").toLowerCase();
+    const d = (j.devices || []).find(x => want && (x.name.toLowerCase() === want || want.includes(x.name.toLowerCase()) || x.name.toLowerCase().includes(want)))
+      || (j.devices || []).find(x => /iriun|droidcam|ivcam|camo/i.test(x.name));
+    if (!d) { $("recSt").innerHTML = "⚠ RSIM ne trouve pas la caméra « " + (S.camName || "?") + " » (Webcams)."; return null; }
+    const [w, h] = S.res.split("x").map(Number);
+    await fetch("api/webcams", { method: "POST", body: JSON.stringify({ name: d.name, cfg: { on: true, label: "studio", w, h, fps: +S.cfps, rot: 0, mirror: false, flipv: false,
+      zoom: 1, panx: 0, pany: 0, fmt: "land", bright: 0, contrast: 1, sat: 1, gamma: 1, hue: 0, sharp: 0 } }) });
+    return d.name;
+  } catch (e) { LOG("camForRsim " + e.message); return null; }
+}
+function sepUi(on) {
+  PAUSED = on; $("recDot").style.display = on ? "block" : "none"; $("rec").classList.toggle("on", on); $("rec").textContent = on ? "⏹ Arrêter" : "⏺ Enregistrer";
+  if (on) { recT0 = Date.now(); $("recSt").innerHTML = "⏺ RSIM enregistre l'écran et la caméra.<br>Aperçu en pause pour ne pas ralentir le jeu."; }
+}
+async function sepStart(fromRsim) {
+  if (SEP) return; SEP = { t: Date.now() };
+  if (!fromRsim) { await camForRsim(); }
+  if (CAM.srcObject) { CAM.srcObject.getTracks().forEach(t => t.stop()); CAM.srcObject = null; }      // libere la camera pour RSIM
+  sepUi(true);
+  if (!fromRsim) { await new Promise(r => setTimeout(r, 600)); fetch("api/action", { method: "POST", body: JSON.stringify({ action: "rec_toggle" }) }); }
+}
+async function sepStop(fromRsim) {
+  if (!SEP) return; SEP = null; sepUi(false); $("tm").textContent = "";
+  if (!fromRsim) fetch("api/action", { method: "POST", body: JSON.stringify({ action: "rec_toggle" }) });
+  $("recSt").innerHTML = "⏳ Arrêt… l'assemblage démarre dans quelques secondes.";
+  setTimeout(() => { startCam(); jobWatch(Date.now()); }, 2500);
+}
+function jobWatch(t0) {
+  fetch("api/montage", { cache: "no-store" }).then(r => r.json()).then(j => {
+    const js = Object.entries(j.jobs || {}), last = js[js.length - 1];
+    if (!last) { if (Date.now() - t0 < 60000) setTimeout(() => jobWatch(t0), 2000); return; }
+    const [k, v] = last;
+    $("recSt").innerHTML = v.state === "ok" ? "✅ Vidéo prête : <b>" + v.out + "</b> (Capture vidéo)"
+      : v.state === "err" ? "⚠ Assemblage impossible : " + (v.err || "?")
+      : "⏳ Assemblage de " + k.replace(/\.mp4$/, "") + " : " + (v.pct || 0) + " %" + (v.state === "dash" ? " (éléments)" : "");
+    if (v.state !== "ok" && v.state !== "err") setTimeout(() => jobWatch(t0), 2000);
+  }).catch(() => setTimeout(() => jobWatch(t0), 3000));
+}
+$("bReasm").onclick = async () => {
+  try { const v = (await (await fetch("api/videos", { cache: "no-store" })).json()).filter(x => x.kind === "record" && !/_studio|_tiktok|_cockpit|_vue|_cam\d/.test(x.file));
+    if (!v.length) return toast("Aucune vidéo enregistrée");
+    location.href = "studio.html?f=" + encodeURIComponent(v[0].file);
+  } catch (e) { toast("Impossible : " + e.message); }
+};
+function recStop() { if (SEP) return sepStop(false); if (!REC) return; REC.r.stop(); REC = null; $("recDot").style.display = "none"; $("rec").classList.remove("on"); $("rec").textContent = "⏺ Enregistrer"; $("tm").textContent = ""; }
+$("rec").onclick = () => (REC || SEP) ? recStop() : (S.sep ? sepStart(false) : recStart());
+setInterval(() => { if (REC || SEP) { const s = (Date.now() - recT0) / 1000 | 0; $("tm").textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; } }, 500);
+$("bFull").onclick = () => { document.body.classList.add("full"); document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); };
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.body.classList.remove("full"); });
+addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("full"); });
+
+if (EDIT) {
+  document.querySelector("h1").textContent = "🎬 Assembler la vidéo";
+  $("tl").style.display = "flex"; document.body.classList.add("edit");
+  $("rec").textContent = "⬆ Exporter la vidéo"; $("rec").classList.add("pri");
+  $("rec").onclick = async () => {
+    clearTimeout(saveT); await fetch("api/studio/cfg", { method: "POST", body: JSON.stringify(Object.assign({}, S, { mask: MASKURL })) }).catch(() => {});
+    MST().pause();
+    const r = await (await fetch("api/montage/start", { method: "POST", body: JSON.stringify({ f: EDIT, kind: "studio" }) })).json().catch(() => ({}));
+    toast(r.ok ? "Export lancé" : "Un export est déjà en cours"); jobWatch(Date.now());
+  };
+  for (const id of ["bCam", "kDev", "bScr", "kSep", "kAuto", "bReasm", "kFollow", "kMic", "kRes", "bFull"]) { const el = $(id); if (el) (el.closest(".row") || el.closest("label") || el).style.display = "none"; }
+  document.querySelector("#t_scr .hint").textContent = "L'écran du jeu vient de la vidéo enregistrée. Place les 4 coins sur ton écran filmé, peins ce qui passe devant (volant, mains).";
+}
+(async () => {
+  fetch("api/studio", { cache: "no-store" }).then(r => r.json()).then(j => { SRV_OK = !!j.ok; SRV_FOLDER = j.folder || ""; }).catch(() => {})
+    .finally(() => { if (!SRV_OK) $("recSt").innerHTML = "⚠ RSC Dashboard doit être <b>redémarré</b> pour recevoir les vidéos du Studio (sinon elles vont dans Téléchargements)."; });
+  try { const c = await (await fetch("api/studio/cfg", { cache: "no-store" })).json();
+    if (c && c.pts) { const m = c.mask; delete c.mask; S = Object.assign({}, DEF, c); if (m) MASKURL = m; } } catch (e) {}
+  if (!Array.isArray(S.els)) S.els = [];
+  if (!S.fpsNat) { S.ofps = "native"; S.fpsNat = 1; save(); }     // cadence de l'ecran du jeu par defaut
+  if (S.out === "2160x3840") { S.out = "1080x1920"; save(); }
+  if (S.res === "3840x2160") { S.res = "1920x1080"; save(); }
+  fillUi(); layout(); setMode("corner"); syncEls(); loadLists(); startTicks();
+  if (!EDIT) try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
+  if (EDIT) { await editLoad(); jobWatch(Date.now() - 55000); return; }
+  await listDevs(); if (S.dev) startCam();
+  jobWatch(Date.now() - 55000);                      // un assemblage en cours ? on l'affiche
+})();
+</script>
+</body>
+</html>

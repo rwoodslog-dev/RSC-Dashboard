@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSC Dashboard · Paramètres</title>
+<style>
+  :root { --bg:#0b0e12; --p:#11161d; --p2:#161c24; --b:#232c37; --t:#e6edf3; --m:#8fa3b5; --a:#3fd0ff; --g:#21e05d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.45 "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; background:var(--p); border-bottom:1px solid var(--b); }
+  header a { color:var(--a); text-decoration:none; font-weight:600; } header h1 { margin:0; font-size:19px; }
+  main { padding:18px 20px; max-width:760px; display:grid; gap:16px; }
+  section { background:var(--p); border:1px solid var(--b); border-radius:14px; padding:16px; }
+  h2 { margin:0 0 10px; font-size:13px; color:var(--a); text-transform:uppercase; letter-spacing:1px; }
+  input, select, button { font:inherit; color:var(--t); background:var(--p2); border:1px solid var(--b); border-radius:8px; padding:10px 12px; }
+  input { width:100%; } button { cursor:pointer; } .pri { background:#1d6fe0; border-color:#1d6fe0; }
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; } .row > * { flex:1; min-width:140px; }
+  .hint { color:var(--m); font-size:13px; } .ok { color:var(--g); } .ko { color:#ff6b5a; }
+  ol { margin:6px 0 0; padding-left:20px; color:var(--m); font-size:14px; }
+  .first { background:#12233d; border-color:#1d6fe0; }
+  #upLog li { padding:6px 0; border-top:1px solid var(--b); } #upLog b { color:var(--t); } #upLog .new b { color:#ffcc33; }
+  #upLog .tag { font-size:11px; border-radius:6px; padding:1px 6px; margin-left:6px; background:#163; color:var(--g); } #upLog .new .tag { background:#432; color:#ffcc33; }
+</style>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="rsc.css">
+</head>
+<body>
+<header><a href="index.html?home">⌂ Menu</a><h1>Réglages</h1></header>
+<main>
+  <section id="secPC">
+    <h2>Connexion au PC (RSIM Agent)</h2>
+    <div class="hint" id="mode"></div>
+    <div class="row"><input id="pc" placeholder="ex : 192.168.1.20:8890" inputmode="url" autocapitalize="off" autocorrect="off"></div>
+    <div class="row"><button class="pri" id="bScan">🔍 Rechercher le PC automatiquement</button></div>
+    <div class="row"><button id="bTest">Tester et enregistrer l'adresse</button><button id="bLocal">Ce PC (localhost)</button></div>
+    <div id="res" style="margin-top:10px"></div>
+    <ol>
+      <li>Sur le PC, lance <b>RSC Dashboard</b> (raccourci RSIM Dash du bureau).</li>
+      <li>L'adresse s'affiche dans la fenêtre noire et dans le panneau (onglet <b>Téléphone</b>) : <code>http://192.168.x.x:8890</code>.</li>
+      <li>Le téléphone doit être sur le <b>même Wi-Fi</b> que le PC. Astuce : IP fixe pour le PC dans ta box.</li>
+    </ol>
+  </section>
+  <section>
+    <h2>Écrans</h2>
+    <div class="row"><a class="btn" href="hub.html#devices" style="display:inline-flex;align-items:center;padding:10px 14px;text-decoration:none">Appareils (téléphones, tablettes)</a>
+      <a class="btn" href="hub.html#idle" style="display:inline-flex;align-items:center;padding:10px 14px;text-decoration:none">Écran d'attente</a></div>
+    <div class="hint" style="margin-top:8px">Quel appareil affiche quoi, et ce qui s'affiche quand aucun jeu ne tourne.</div>
+  </section>
+  <section>
+    <h2>Au lancement de l'appli</h2>
+    <div class="row"><select id="start"><option value="home">Ouvrir l'accueil RSC Dashboard</option><option value="live">Ouvrir directement le dash en direct</option><option value="remote">Ouvrir directement la télécommande</option></select></div>
+  </section>
+  <section>
+    <h2>Dash en direct</h2>
+    <div class="row"><select id="orient">
+      <option value="landscape-primary">Orientation : paysage (boutons à droite)</option>
+      <option value="landscape-secondary">Orientation : paysage inversé (boutons à gauche)</option>
+      <option value="off">Orientation : libre</option></select></div>
+    <div class="hint" style="margin-top:8px">Verrouille l'écran quand le téléphone est fixé sur le volant.</div>
+  </section>
+  <section>
+    <h2>Hors-ligne (sans PC)</h2>
+    <div class="hint" id="offInfo"></div>
+    <div class="row"><button class="pri" id="bSync">⟳ Synchroniser avec le PC</button><button id="bOff">Passer hors-ligne</button><button id="bOn">Reconnecter le PC</button></div>
+    <div class="row"><button id="bExp">📥 Exporter en fichier (pour iPhone)</button><button id="bImp">📤 Importer un fichier</button><input type="file" id="fImp" accept=".json,application/json" style="display:none"></div>
+    <div class="hint" style="margin-top:4px">iPhone sans le PC : 1) sur la page du PC, Synchroniser puis Exporter (fichier rsim_donnees.json dans Fichiers) ·
+      2) sur le site rwoodslog-dev.github.io/RSIM-DASHBOARD-, Importer ce fichier. Le site marche ensuite même sans internet (ajoute-le à l'écran d'accueil).</div>
+    <div class="row"><button class="dan" id="bOffReset">Effacer les réglages faits hors-ligne</button></div>
+    <div class="hint" style="margin-top:8px">La synchro copie sur le téléphone tes dashs, box, pages, compteurs, circuits et tours enregistrés.
+      Sans PC, l'appli reste utilisable : dashs et box en démo (voiture simulée), télémétrie et circuits synchronisés.</div>
+  </section>
+  <section id="secUpd">
+    <h2>Mises à jour</h2>
+    <div id="upCur" class="hint">…</div>
+    <div id="upSt" class="hint" style="margin-top:6px"></div>
+    <div class="row" id="upBtns"></div>
+    <label class="hint" id="upAutoL" style="display:none;margin-top:10px"><input type="checkbox" id="upAuto" style="width:auto"> Mises à jour automatiques (téléchargées en Wi-Fi/4G, appliquées sur le menu ou à la prochaine ouverture)</label>
+    <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Ce qui a changé (5 dernières)</summary>
+    <ol id="upLog" style="list-style:none;padding-left:0"></ol></details>
+  </section>
+</main>
+<script src="api.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+if (Q.get("first") || Q.get("from")) { $("secPC").classList.add("first"); }
+$("mode").textContent = RSIMAPI.servedByAgent
+  ? "Tu utilises l'appli servie directement par ton PC : rien à régler ici (adresse : " + location.host + ")."
+  : RSIMAPI.isApp ? "Appli Android : indique l'adresse de ton PC."
+  : "Indique l'adresse de ton PC, ou lance la recherche automatique.";
+$("pc").value = (localStorage.getItem("rsimPC") || (RSIMAPI.servedByAgent ? location.origin + "/" : "")).replace(/^http:\/\//, "").replace(/\/$/, "");
+$("bLocal").onclick = () => { $("pc").value = "localhost:8890"; test(); };
+$("bTest").onclick = test;
+$("bScan").onclick = scan;
+async function scan() {
+  $("bScan").disabled = true;
+  $("res").innerHTML = '<span class="hint">Recherche du PC sur le Wi-Fi… <b id="pct">0%</b></span>';
+  const h = await RSIMAPI.scan(p => { const e = $("pct"); if (e) e.textContent = Math.round(p * 100) + "%"; });
+  $("bScan").disabled = false;
+  if (h) { $("pc").value = h; test(); }
+  else $("res").innerHTML = '<span class="ko">PC non trouvé. Vérifie que RSIM tourne sur le PC et que le téléphone est sur le même Wi-Fi, ou tape l\'adresse affichée sur le PC.</span>';
+}
+async function test() {
+  const v = $("pc").value.trim(); if (!v) return;
+  $("res").innerHTML = '<span class="hint">Connexion…</span>';
+  const u = RSIMAPI.norm(v);
+  const j = await RSIMAPI.ping(u);
+  if (j) {
+    RSIMAPI.setPC(u);
+    $("res").innerHTML = '<span class="ok">✔ PC trouvé' + (j.game ? " — jeu : " + j.game : "") + '. Enregistré.</span>';
+    if (Q.get("from") === "live") setTimeout(() => location.href = "live.html", 800);
+    else if (Q.get("first")) setTimeout(() => location.href = window.RSIMNative ? "live.html" : "index.html?home", 800);
+  } else $("res").innerHTML = '<span class="ko">✖ Pas de réponse. Vérifie que RSC Dashboard tourne sur le PC, le même Wi-Fi, et le pare-feu Windows (port 8890).</span>';
+}
+if (Q.get("first") && !RSIMAPI.servedByAgent && !localStorage.getItem("rsimPC")) scan();   // 1er lancement : on cherche tout seul
+$("start").value = localStorage.getItem("rsimStart") || "home";
+/* ---- hors-ligne ---- */
+function offInfo() {
+  const at = +localStorage.getItem("rsimSyncAt") || 0;
+  $("offInfo").innerHTML = (RSIMAPI.offline ? "<b>Hors-ligne</b> (démo)" : "<b>Connecté au PC</b>") + " · dernière synchro : " +
+    (at ? new Date(at).toLocaleString() : "jamais") + (RSIMAPI.offline && window.RSIMOFF ? " · données : " + (RSIMOFF.source || "…") : "");
+  $("bSync").disabled = RSIMAPI.offline; $("bOff").style.display = RSIMAPI.offline ? "none" : ""; $("bOn").style.display = RSIMAPI.offline && RSIMAPI.base ? "" : "none";
+}
+$("bSync").onclick = async () => { $("bSync").disabled = true; $("offInfo").textContent = "Synchro…";
+  try { const pk = await RSIMAPI.sync(); offInfo(); $("offInfo").innerHTML += " · " + Object.keys(pk).length + " éléments copiés ✔";
+    if (RSIMAPI.shCache) { const n = await RSIMAPI.shCache(null, (i, t) => { if (t && i < t) $("offInfo").innerHTML = "Dashs SimHub : " + (i + 1) + " / " + t + "…"; });
+      offInfo(); if (n) $("offInfo").innerHTML += " · " + n + " dash(s) SimHub copié(s) ✔"; }
+    if (RSIMAPI.imgCache) { const n2 = await RSIMAPI.imgCache(null, (i, t) => { if (t && i < t) $("offInfo").innerHTML = "Logos : " + i + " / " + t + "…"; });
+      offInfo(); if (n2) $("offInfo").innerHTML += " · " + n2 + " logo(s) copié(s) ✔"; } }
+  catch (e) { offInfo(); $("offInfo").innerHTML += ' · <span class="ko">échec : ' + e.message + "</span>"; } };
+$("bExp").onclick = async () => {                         /* tes donnees (dashs, box, pages, dashs SimHub) -> un fichier */
+  const KV = RSIMAPI.KV; try { if (!RSIMAPI.offline) await RSIMAPI.sync(); } catch (e) { }
+  const out = { _rsim: 1, _at: Date.now(), pack: await KV.get("pack") }, sg = (await KV.get("shb:sigs")) || {};
+  if (!out.pack) { $("offInfo").innerHTML += ' · <span class="ko">rien à exporter : synchronise d\'abord avec le PC</span>'; return; }
+  out.shb = {}; for (const id of Object.keys(sg)) { const f = await KV.get("shb:" + id); if (f) out.shb[id] = f; } out.shbSigs = sg;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })); a.download = "rsim_donnees.json";
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  $("offInfo").innerHTML += " · fichier exporté ✔ (" + Object.keys(out.shb).length + " dash(s) SimHub)"; };
+$("bImp").onclick = () => $("fImp").click();
+$("fImp").onchange = async e => { const f = e.target.files[0]; if (!f) return; const KV = RSIMAPI.KV;
+  try { const j = JSON.parse(await f.text()); if (!j || !j.pack) throw new Error("fichier RSIM non reconnu");
+    j.pack._syncAt = j._at || Date.now(); await KV.set("pack", j.pack);
+    for (const id of Object.keys(j.shb || {})) await KV.set("shb:" + id, j.shb[id]); if (j.shbSigs) await KV.set("shb:sigs", j.shbSigs);
+    localStorage.setItem("rsimSyncAt", String(j._at || Date.now())); try { const st = JSON.parse(localStorage.getItem("rsimOffState") || "{}"); delete st.live; localStorage.setItem("rsimOffState", JSON.stringify(st)); } catch (x) { }
+    alert("Importé ✔ : tes dashs sont sur cet appareil, même sans le PC."); location.reload(); }
+  catch (x) { $("offInfo").innerHTML += ' · <span class="ko">import raté : ' + x.message + "</span>"; } };
+$("bOff").onclick = () => location.href = "index.html?offline";
+$("bOn").onclick = () => location.href = "index.html?online";
+$("bOffReset").onclick = () => { if (confirm("Effacer les dashs, pages et compteurs modifiés hors-ligne ?")) { localStorage.removeItem("rsimOffState"); location.reload(); } };
+offInfo(); if (window.RSIMOFF) RSIMOFF.ready.then(offInfo);
+/* ---- mises a jour ---- */
+const UPD = "https://rwoodslog-dev.github.io/RSIM-DASHBOARD-/";
+const N = window.RSIMNative && RSIMNative.updInfo ? RSIMNative : null;
+const fmtD = d => { try { return new Date(d).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return d; } };
+const getV = async u => { try { const r = await fetch(u, { cache: "no-store" }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+let upT = null;
+async function upd() {
+  const cur = await getV("version.json?t=" + Date.now());
+  const remote = location.host.endsWith("github.io") ? cur : await getV(UPD + "version.json?t=" + Date.now());
+  const inf = N ? JSON.parse(N.updInfo() || "{}") : null;
+  const b = cur ? cur.build : 0;
+  $("upCur").innerHTML = cur ? `Version appliquée : <b class="ok">n° ${b}</b> du ${fmtD(cur.date)}` + (inf && inf.applied ? ` · installée le ${fmtD(inf.applied)}` : "")
+    + (inf ? (inf.build > inf.bundled ? " · <i>téléchargée</i>" : " · <i>celle de l'APK</i>") : "")
+    : RSIMAPI.servedByAgent ? "Pages servies par ton PC (fichiers locaux, pas de numéro de version)." : "Version inconnue (build local).";
+  const st = [];
+  if (inf) { if (inf.status) st.push(inf.status); if (inf.checked) st.push("dernière recherche : " + fmtD(inf.checked)); }
+  if (remote && remote.build > b) st.push(`<span style="color:#ffcc33">Nouvelle version n° ${remote.build} disponible</span>`);
+  else if (remote && cur) st.push('<span class="ok">✔ À jour</span>');
+  $("upSt").innerHTML = st.join(" · ");
+  const btn = [];
+  if (N) { btn.push('<button class="pri" id="upChk">⟳ Rechercher maintenant</button>');
+    if (inf.ready > inf.build) btn.push(`<button class="pri" id="upApp">⬇ Appliquer la n° ${inf.ready}</button>`);
+    if (inf.build > inf.bundled) btn.push('<button id="upRst">↺ Revenir à la version de l\'APK</button>');
+    $("upAutoL").style.display = ""; $("upAuto").checked = inf.auto !== false; }
+  else if (remote && remote.build > b && !RSIMAPI.servedByAgent) btn.push('<button class="pri" id="upRel">⟳ Charger la nouvelle version</button>');
+  $("upBtns").innerHTML = btn.join("");
+  if ($("upChk")) $("upChk").onclick = () => { N.updCheck(); poll(); };
+  if ($("upApp")) $("upApp").onclick = () => N.updApply();
+  if ($("upRst")) $("upRst").onclick = () => { if (confirm("Revenir aux pages livrées avec l'APK ?")) N.updReset(); };
+  if ($("upRel")) $("upRel").onclick = () => location.replace(location.pathname + "?v=" + remote.build);
+  const log = (((remote && remote.build >= b ? remote : cur) || {}).log || []).filter(l => !(l.b > b)).slice(0, 5);   // seulement l'installe, 5 dernieres
+  $("upLog").innerHTML = log.length ? log.map(l => `<li class="${l.b > b ? "new" : ""}"><b>n° ${l.b}</b> · ${fmtD(l.d)}${l.b === b ? '<span class="tag">actuelle</span>' : ""}<br>${esc(l.m)}</li>`).join("")
+    : '<li class="hint">Journal indisponible (pas d\'internet ?)</li>';
+}
+const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function poll() { clearInterval(upT); let n = 0; upT = setInterval(() => { upd(); if (++n > 40 || /À jour|Prête|appliquée|Échec|connexion/.test(JSON.parse(N.updInfo()).status)) { clearInterval(upT); upd(); } }, 1500); }
+$("upAuto").onchange = e => N && N.updAuto(e.target.checked);
+upd();
+$("start").onchange = e => localStorage.setItem("rsimStart", e.target.value);
+$("orient").value = localStorage.getItem("orient") || "landscape-primary";
+$("orient").onchange = e => localStorage.setItem("orient", e.target.value);
+</script>
+</body>
+</html>

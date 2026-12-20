@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#060606">
+<link rel="icon" href="icon-192.png">
+<title>RSIM · Voix copilote</title>
+<style>
+  .kb { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start; user-select:none; }
+  .kb .blk { display:flex; flex-direction:column; gap:4px; }
+  .kb .r { display:flex; gap:4px; }
+  .kb .k { --w:1; width:calc(var(--w) * 38px + (var(--w) - 1) * 4px); height:38px; display:flex; align-items:center; justify-content:center; text-align:center;
+    background:#1b1b1b; border:1px solid #333; border-radius:6px; font:700 12px/1.05 "Titillium Web",sans-serif; color:#ddd; cursor:pointer; position:relative; padding:0 2px; }
+  .kb .k.sp { visibility:hidden; }
+  .kb .k.use { background:#3a2a10; border-color:#ffb000; color:#ffd27a; }
+  .kb .k.cmb { box-shadow:inset 0 -4px 0 #ffb000; }
+  .kb .k.dup { background:#3a1010; border-color:#e10600; color:#ff8a80; }
+  .kb .k.sel { background:#0f3a20; border-color:#2fd06b; color:#bff5d3; }
+  .kb .k:hover { filter:brightness(1.3); }
+  .kbleg { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--m); margin:6px 0; }
+  .kbleg i { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-right:4px; border:1px solid #333; }
+  #kbPick { position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:50; display:flex; align-items:center; justify-content:center; padding:12px; }
+  #kbPick > div { background:#111; border:1px solid #333; border-radius:10px; padding:14px; max-width:1100px; width:100%; max-height:94vh; overflow:auto; }
+  .chips2 { display:flex; gap:6px; flex-wrap:wrap; align-items:center; min-height:38px; }
+  .chips2 b { background:#0f3a20; border:1px solid #2fd06b; padding:6px 10px; border-radius:6px; }
+  :root { --bg:#070707; --p:#111; --p2:#171717; --b:#2a2a2a; --t:#f2f2f2; --m:#9a9a9a; --g:#2fd06b; --o:#ffb000; --red:#e10600; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; background:var(--bg); color:var(--t); font:15px/1.45 "Titillium Web","Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  main { padding:12px 16px 60px; display:grid; gap:14px; max-width:1100px; }
+  .card { background:var(--p); border:1px solid var(--b); padding:12px 14px; }
+  .muted { color:var(--m); font-size:13px; }
+  button { font:inherit; color:var(--t); background:var(--p2); border:1px solid #333; padding:9px 14px; min-height:42px; cursor:pointer; }
+  button.on, button.pri { background:var(--r, #1f5bff); border-color:var(--r, #1f5bff); color:#fff; }
+  button.rec { background:var(--red); border-color:var(--red); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  input[type=text], select { font:inherit; font-size:16px; color:var(--t); background:#0d0d0d; border:1px solid #333; padding:9px 10px; }
+  .pr { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--b); }
+  .pr:first-of-type { border-top:0; }
+  .bar { height:6px; background:#222; margin-top:6px; width:200px; max-width:100%; } .bar i { display:block; height:100%; background:var(--g); }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  /* prompteur */
+  .tp { max-height:58vh; overflow:auto; padding:8px 4px; scroll-behavior:smooth; background:#050505; border:1px solid #222; }
+  .tp h4 { margin:14px 10px 4px; font-size:12px; color:var(--m); text-transform:uppercase; letter-spacing:.5px; }
+  .tp .it { display:flex; gap:12px; align-items:baseline; padding:6px 12px; font-size:26px; font-weight:700; color:#777; transition:color .15s, background .15s; }
+  .tp .it small { font-size:12px; color:#555; width:28px; text-align:right; flex:none; }
+  .tp .it.done { color:#cfcfcf; } .tp .it.cur { color:#fff; background:rgba(31,91,255,.25); font-size:34px; }
+  .tp .it.has::after { content:"✔"; color:var(--g); font-size:14px; margin-left:auto; }
+  .lvl { height:10px; background:#1a1a1a; position:relative; overflow:hidden; } .lvl i { position:absolute; left:0; top:0; bottom:0; background:var(--g); width:0; transition:width .06s; }
+  .big { font-size:clamp(34px, 9vw, 64px); font-weight:900; font-style:italic; text-transform:uppercase; text-align:center; padding:18px 6px; line-height:1.05; }
+  .list { display:grid; gap:6px; }
+  .li { display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:8px; align-items:center; padding:6px 10px; background:var(--p2); border:1px solid #262626; border-left:4px solid #444; }
+  .li.has { border-left-color:var(--g); } .li.pend { border-left-color:var(--o); }
+  .li b { font-size:17px; } .li .k { color:var(--m); font-size:12px; text-align:right; }
+  .li .act { display:flex; gap:4px; } .li .act button { min-height:36px; padding:4px 10px; }
+  .warn { padding:10px 12px; background:#1a1405; border:1px solid #5a4410; color:#ffd58a; }
+  .ok { padding:10px 12px; background:#06170c; border:1px solid #1d5a33; color:#9ff0bd; }
+  .ovv { position:relative; height:200px; margin-top:8px; overflow:hidden; background:linear-gradient(180deg,#5c7894 0%,#9db3c4 45%,#6d6150 46%,#3e3a33 100%); }
+  .ovv iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
+  .rng { display:grid; grid-template-columns:110px minmax(0,1fr) 76px; gap:8px; align-items:center; } .rng input { width:100%; }
+  #ingMore > .card { border:0 !important; background:transparent !important; padding:0 !important; margin-top:12px; }
+  .itabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; position:sticky; top:0; z-index:4; background:inherit; padding:4px 0; }
+  .itabs button { flex:1; min-width:150px; text-transform:none; letter-spacing:0; }
+  .ovl { display:block; padding:12px 14px; border:1px solid #2E333B; border-radius:12px; color:inherit; text-decoration:none; background:#15171c; }
+  .ovl b { display:block; } .ovl span { color:#9AA1AB; font-size:13px; }
+  details.ibox > summary::-webkit-details-marker, #ingMore > summary::-webkit-details-marker { display:none; }
+</style>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="rsc.css">
+</head>
+<body>
+<header><a href="index.html?home">⌂ Menu</a><h1 id="h1">Voix copilote</h1><span class="muted" id="sub"></span></header>
+<main id="main"><div class="muted">Chargement…</div></main>
+<input type="file" id="fAudio" accept="audio/*" capture hidden>
+<input type="file" id="fZip" accept=".zip,application/zip" hidden>
+<script src="api.js"></script>
+<script src="ingenieur.js"></script>
+<script>
+"use strict";
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const post = async (u, b) => (await fetch(u, { method: "POST", body: JSON.stringify(b || {}) })).json();
+/* Mode GT3 : voix de l'ingenieur de course (catalogue ingenieur.json) ; Mode Rally : voix du copilote */
+const ENG = (window.RSIMAPI && RSIMAPI.mode === "gt3") || /[?&]kind=ing\b/.test(location.search);
+const GAMES = ENG ? ["Le Mans Ultimate", "ACC", "Assetto Corsa", "AMS2", "RaceRoom", "AC EVO", "AC Rally", "DiRT Rally 2.0", "EA WRC"] : ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+if (ENG) { document.title = "RSIM · Voix ingénieur"; $("h1").textContent = "Voix ingénieur"; }
+/* liste de secours (la vraie vient du PC : analysis.VOICE_VOCAB) */
+let VOCAB = [["gauche", "gauche", "Sens"], ["droite", "droite", "Sens"], ["n1", "un", "Chiffres"], ["n2", "deux", "Chiffres"], ["n3", "trois", "Chiffres"],
+  ["n4", "quatre", "Chiffres"], ["n5", "cinq", "Chiffres"], ["n6", "six", "Chiffres"], ["epingle", "épingle", "Chiffres"], ["serre", "serre", "Précisions"],
+  ["ouvre", "s'ouvre", "Précisions"], ["long", "long", "Précisions"], ["court", "court", "Précisions"], ["tres", "très", "Précisions"],
+  ["attention", "attention", "Dangers"], ["prudence", "prudence", "Dangers"], ["danger", "danger", "Dangers"], ["bosse", "bosse", "Dangers"],
+  ["saut", "saut", "Dangers"], ["crete", "crête", "Dangers"], ["compression", "compression", "Dangers"], ["ncp", "ne coupe pas", "Dangers"],
+  ["coupe", "coupe", "Dangers"], ["gravier", "gravier", "Dangers"], ["pont", "pont", "Dangers"], ["jonction", "jonction", "Dangers"],
+  ["d30", "trente", "Distances"], ["d40", "quarante", "Distances"], ["d50", "cinquante", "Distances"], ["d60", "soixante", "Distances"],
+  ["d80", "quatre-vingts", "Distances"], ["d100", "cent", "Distances"], ["d150", "cent cinquante", "Distances"], ["d200", "deux cents", "Distances"],
+  ["d300", "trois cents", "Distances"], ["d400", "quatre cents", "Distances"], ["d500", "cinq cents", "Distances"],
+  ["metres", "mètres", "Liaisons"], ["sur", "sur", "Liaisons"], ["jusqua", "jusqu'à", "Liaisons"], ["interieur", "intérieur", "Précisions"],
+  ["exterieur", "extérieur", "Précisions"], ["glissant", "glissant", "Dangers"], ["pierres", "pierres", "Dangers"], ["ornieres", "ornières", "Dangers"],
+  ["eau", "eau", "Dangers"], ["flaque", "flaque", "Météo"], ["boue", "boue", "Météo"], ["verglas", "verglas", "Météo"], ["neige", "neige", "Météo"],
+  ["humide", "humide", "Météo"], ["mouille", "mouillé", "Météo"],
+  ["equerre", "équerre", "AC Rally"], ["peutetre", "peut-être", "AC Rally"], ["devers", "dévers", "AC Rally"], ["aveugle", "aveugle", "AC Rally"], ["garde", "garde", "AC Rally"], ["freine", "freine", "AC Rally"], ["fam", "frein à main", "AC Rally"],
+  ["referme", "se referme", "DiRT Rally 2.0"], ["continue", "continue", "DiRT Rally 2.0"], ["soudain", "soudain", "DiRT Rally 2.0"], ["etroit", "étroit", "DiRT Rally 2.0"], ["portail", "portail", "DiRT Rally 2.0"], ["tunnel", "tunnel", "DiRT Rally 2.0"], ["creux", "creux", "DiRT Rally 2.0"], ["montee", "montée", "DiRT Rally 2.0"], ["descente", "descente", "DiRT Rally 2.0"], ["paves", "pavés", "DiRT Rally 2.0"], ["asphalte", "asphalte", "DiRT Rally 2.0"], ["terre", "terre", "DiRT Rally 2.0"], ["bottes", "bottes de paille", "DiRT Rally 2.0"], ["gue", "gué", "DiRT Rally 2.0"], ["travers", "à travers", "DiRT Rally 2.0"],
+  ["cd5", "Cinq", "Départ"], ["cd4", "Quatre", "Départ"], ["cd3", "Trois", "Départ"], ["cd2", "Deux", "Départ"], ["cd1", "Un", "Départ"], ["go", "Partez !", "Départ"], ["et", "et", "Liaisons"], ["puis", "puis", "Liaisons"], ["dans", "dans", "Liaisons"],
+  ["depart", "Départ dans cinq secondes", "Spéciale"], ["compte", "Trois, deux, un, partez !", "Spéciale"], ["arrivee", "Arrivée !", "Spéciale"],
+  ["bravo", "Bien joué, belle spéciale !", "Spéciale"], ["restart", "On recommence.", "Spéciale"]].map(([key, text, sec]) => ({ key, text, sec }));
+const TOK = { gauche: "gauche", droite: "droite", "épingle": "epingle", serre: "serre", "s'ouvre": "ouvre", long: "long", court: "court", "très": "tres",
+  attention: "attention", prudence: "prudence", danger: "danger", bosse: "bosse", saut: "saut", "crête": "crete", compression: "compression", coupe: "coupe",
+  gravier: "gravier", pont: "pont", jonction: "jonction", et: "et", puis: "puis", dans: "dans", "arrivée": "arrivee", "mètres": "metres", metres: "metres", "mètre": "metres",
+  sur: "sur", "jusqu'à": "jusqua", "intérieur": "interieur", "extérieur": "exterieur", glissant: "glissant", pierres: "pierres", "ornières": "ornieres", eau: "eau", flaque: "flaque", boue: "boue", verglas: "verglas", neige: "neige", humide: "humide", "mouillé": "mouille", "équerre": "equerre", "peut-être": "peutetre", "dévers": "devers", "aveugle": "aveugle", "garde": "garde", "freine": "freine", "referme": "referme", "continue": "continue", "soudain": "soudain", "étroit": "etroit", "portail": "portail", "tunnel": "tunnel", "creux": "creux", "montée": "montee", "descente": "descente", "pavés": "paves", "asphalte": "asphalte", "terre": "terre", "gué": "gue" };
+const noteKeys = t => (t || "").toLowerCase().replace("ne coupe pas", " __ncp__ ").replace(/·/g, " ").split(/\s+/).filter(Boolean)
+  .map(w => w === "__ncp__" ? "ncp" : /^[1-6]$/.test(w) ? "n" + w : /^\d{2,}$/.test(w) ? "d" + w : TOK[w]).filter(k => VOCAB.some(v => v.key === k));
+
+let DATA = null, P = null, VIEW = "prompt", PEND = null;
+/* ---------- textes a enregistrer : mots seuls, ou phrases entieres (voix naturelle) ---------- */
+const say = k => (VOCAB.find(v => v.key === k) || {}).text || k;
+const pkey = ks => "p_" + ks.join("_");
+function phraseSay(keys) {                         // ['droite','n3','serre','d100'] -> "droite trois serre, cent" ; epingle -> "épingle droite"
+  const ks = keys.slice(); if (ks.length >= 2 && /^(gauche|droite)$/.test(ks[0]) && ks[1] === "epingle") [ks[0], ks[1]] = [ks[1], ks[0]];
+  return ks.map((k, i) => (/^d\d+$/.test(k) && i && ks[i - 1] !== "dans" ? ", " : "") + say(k)).join(" ").replace(/ ,/g, ",");
+}
+const ph = (ks, sec) => ({ key: pkey(ks), text: phraseSay(ks), sec, keys: ks });
+function basePhrases() {                           // 2 sens x 7 niveaux x 4 precisions + dangers + "dans X metres"
+  const out = [];
+  ["", "serre", "ouvre", "long"].forEach(m => ["gauche", "droite"].forEach(d => ["n1", "n2", "n3", "n4", "n5", "n6", "epingle"].forEach(l => {
+    if (m === "long" && l === "epingle") return; out.push(ph([d, l].concat(m ? [m] : []), "Notes" + (m ? " · " + say(m) : ""))); })));
+  [["attention", "danger"], ["attention", "bosse"], ["attention", "saut"], ["attention", "crete"], ["attention", "compression"], ["ncp"], ["attention", "gravier"],
+   ["attention", "pont"], ["jonction"], ["sur", "crete"], ["sur", "bosse"], ["attention", "glissant"], ["attention", "pierres"], ["attention", "ornieres"],
+   ["attention", "eau"], ["attention", "flaque"], ["attention", "boue"], ["attention", "verglas"], ["attention", "prudence", "neige"], ["attention", "prudence", "mouille"],
+   ["ncp", "interieur"], ["attention", "danger", "dans", "d100", "metres"], ["attention", "danger", "dans", "d200", "metres"],
+   ["attention", "danger", "dans", "d400", "metres"]].forEach(k => out.push(ph(k, "Dangers")));
+  ["d100", "d200", "d300", "d400", "d500"].forEach(d => out.push(ph(["dans", d, "metres"], "Distances")));
+  return out;
+}
+let STAGE_PH = [], IT = VOCAB;
+async function loadStagePhrases() {                // toutes les notes de tes speciales, telles quelles (avec la distance)
+  const seen = new Set(), out = [];
+  try { const L = await (await fetch("api/pacenotes")).json();
+    for (const it of Array.isArray(L) ? L : []) { const j = await (await fetch("api/pacenotes/stage?k=" + encodeURIComponent(it.key))).json();
+      (j.notes || []).forEach(n => { const ks = noteKeys(n.text); if (ks.length >= 2 && !seen.has(pkey(ks))) { seen.add(pkey(ks)); out.push(ph(ks, it.track)); } }); } } catch (e) {}
+  STAGE_PH = out;
+}
+/* voix universelle : la base sert a tous les jeux, chaque jeu ajoute ses propres mots (annonces manquantes a enregistrer) */
+const GSPEC = ["AC Rally", "DiRT Rally 2.0", "EA WRC", "RBR"];
+let GF = ""; try { GF = localStorage.getItem("rsimVoxGame") || ""; } catch (e) {}
+const vsec = v => v.sec || v[2] || "";
+function script() {                               // UNE liste : tes spéciales, les phrases, tes phrases, puis chaque mot (secours)
+  if (ENG) return RSIMING.lines().map(v => Object.assign({}, v));
+  if (GF) return VOCAB.filter(v => vsec(v) === GF).map(v => Object.assign({}, v, { sec: "Mots " + GF }));          /* juste ce qui manque pour ce jeu */
+  const seen = new Set(), out = [], add = v => { if (!seen.has(v.key)) { seen.add(v.key); out.push(v); } };
+  STAGE_PH.forEach(v => add(Object.assign({}, v, { sec: "Mes spéciales · " + v.sec })));
+  basePhrases().forEach(add);
+  (P.phrases || []).map(k => k.slice(2).split("_")).forEach(ks => add(ph(ks, "Mes phrases")));
+  VOCAB.filter(v => !GSPEC.includes(vsec(v))).forEach(v => add(Object.assign({}, v, { sec: "Mots seuls (secours) · " + v.sec })));
+  return out;
+}
+/* lecture : la plus longue phrase enregistree d'abord, sinon mot par mot (comme le PC) */
+function resolve(keys) {
+  const out = []; let i = 0;
+  while (i < keys.length) { let hit = false;
+    for (let j = keys.length; j > i + 1; j--) { const u = clipUrl(pkey(keys.slice(i, j))); if (u) { out.push([u, phraseSay(keys.slice(i, j))]); i = j; hit = true; break; } }
+    if (!hit) { const u = clipUrl(keys[i]); out.push([u, say(keys[i])]); i++; } }
+  return out;
+}   // PEND = decoupage du texte complet pas encore enregistre
+
+/* =================================== audio =================================== */
+const OUT_SR = 24000;
+const AUD = {
+  ctx: null, stream: null, proc: null, chunks: [], sr: 48000, onblock: null,
+  async start(onblock) {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      throw new Error("Micro indisponible ici. Ouvre cette page dans RSIM sur le PC (fenêtre RSIM) ou dans l'appli Android, ou importe un fichier audio.");
+    const mid = localStorage.getItem("rsimMic") || "";
+    if (this.on) this.stop();                                        // jamais deux enregistrements en meme temps
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }, mid ? { deviceId: { exact: mid } } : {}) }); }
+    catch (e) {
+      if (mid && (e.name === "OverconstrainedError" || e.name === "NotFoundError")) { localStorage.removeItem("rsimMic"); return this.start(onblock); }   // micro debranche : celui par defaut
+      throw new Error(micErr(e));
+    }
+    micList();
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.sr = this.ctx.sampleRate; this.onblock = onblock;
+    const mine = this.chunks = [], src = this.ctx.createMediaStreamSource(this.stream); this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
+    this.proc.onaudioprocess = e => { if (this.chunks !== mine) return; const x = new Float32Array(e.inputBuffer.getChannelData(0)); mine.push(x); if (this.onblock) this.onblock(x, this.sr); };
+    src.connect(this.proc); this.proc.connect(this.ctx.destination);
+  },
+  stop() {
+    try { this.proc && this.proc.disconnect(); } catch (e) {}
+    try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { this.ctx && this.ctx.close(); } catch (e) {}
+    const n = this.chunks.reduce((a, c) => a + c.length, 0), x = new Float32Array(n); let o = 0; this.chunks.forEach(c => { x.set(c, o); o += c.length; });
+    this.proc = this.stream = this.ctx = null; this.chunks = [];
+    return { x, sr: this.sr };
+  },
+  get on() { return !!this.stream; },
+};
+/* ---- choix du micro ---- */
+function micErr(e) {
+  if (e.name === "NotAllowedError" || e.name === "SecurityError") return "Accès au micro refusé. Clique « Ouvrir dans le navigateur » (Chrome / Edge demande l'autorisation), ou autorise le micro dans Windows : Paramètres → Confidentialité → Microphone.";
+  if (e.name === "NotFoundError") return "Aucun micro trouvé : branche-le, puis vérifie Windows → Paramètres → Son → Entrée.";
+  if (e.name === "NotReadableError") return "Le micro est déjà utilisé par une autre appli (Discord, OBS…) ou bloqué par Windows.";
+  return "Micro : " + (e.message || e.name);
+}
+async function micList() {
+  const sel = document.getElementById("micSel"); if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  const L = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput"), cur = localStorage.getItem("rsimMic") || "";
+  const named = L.some(d => d.label);
+  sel.innerHTML = `<option value="">Micro par défaut de Windows</option>` + L.filter(d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
+    .map((d, i) => `<option value="${d.deviceId}" ${d.deviceId === cur ? "selected" : ""}>${d.label || "Micro " + (i + 1)}</option>`).join("");
+  const b = document.getElementById("micAsk"); if (b) b.style.display = named ? "none" : "";
+}
+async function micTest() {
+  const lv = document.getElementById("micLv");
+  if (AUD.on) return msg("Arrête d'abord l'enregistrement pour tester le micro.");
+  try { await AUD.start((x) => { const v = Math.max(0, Math.min(1, (db(x) + 60) / 50)); if (lv) lv.style.width = Math.round(v * 100) + "%"; });
+    const tok = AUD.chunks; setTimeout(() => { if (AUD.chunks === tok && AUD.on) AUD.stop(); if (lv) lv.style.width = "0"; }, 4000); msg("Parle : la barre doit bouger (test 4 s).", true); }
+  catch (e) { msg(e.message); }
+}
+function micBar() {
+  const box = document.getElementById("micBar"); if (!box) return;
+  box.innerHTML = `<b>🎤 Micro</b> <select id="micSel" style="flex:1;min-width:0"></select>
+    <button id="micAsk">Autoriser / voir les micros</button><button id="micTst">Tester</button>
+    <span style="flex-basis:100%;height:6px;background:#222;border-radius:3px;overflow:hidden"><i id="micLv" style="display:block;height:100%;width:0;background:#21e05d;transition:width .1s"></i></span>
+    ${/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.Capacitor ? `<button id="micNav" style="flex-basis:100%">Ouvrir cette page dans le navigateur (si le micro ne marche pas dans la fenêtre RSIM)</button>` : ""}`;
+  document.getElementById("micSel").onchange = e => { localStorage.setItem("rsimMic", e.target.value); micTest(); };
+  document.getElementById("micAsk").onclick = micTest;
+  document.getElementById("micTst").onclick = micTest;
+  const nv = document.getElementById("micNav"); if (nv) nv.onclick = () => fetch("api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "openpc:nav:" + location.pathname.split("/").pop() + location.search }) });
+  micList();
+}
+const db = x => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return 10 * Math.log10(s / Math.max(1, x.length) + 1e-10); };
+/* detecteur de voix en direct (prompteur, mot par mot) : seuil = bruit de fond + 12 dB, fin de mot = 0,35 s de silence */
+const SIL = () => 0.8;                             // fin de ligne = vrai silence (les virgules / liaisons ne coupent pas)
+function vad(onSeg, onLevel) {
+  const gap = SIL();
+  let floor = null, cal = [], voiced = 0, sil = 0, inSeg = false, t = 0, start = 0;
+  return (x, sr) => {
+    const d = db(x), dt = x.length / sr; t += dt;
+    if (cal.length < 8) { cal.push(d); if (cal.length === 8) floor = cal.slice().sort((a, b) => a - b)[3]; onLevel && onLevel(d, -100); return; }
+    const thr = Math.max(floor + 12, -55); onLevel && onLevel(d, thr);
+    if (d > thr) { voiced += dt; sil = 0; if (!inSeg && voiced > 0.08) { inSeg = true; start = t - voiced; } }
+    else { sil += dt; if (!inSeg) { voiced = 0; floor = floor * 0.97 + Math.min(d, floor + 6) * 0.03; } else if (sil > gap) { inSeg = false; voiced = 0; onSeg(start, t - sil); } }
+  };
+}
+/* decoupage d'un enregistrement entier en mots/phrases (trames de 10 ms) */
+function split(x, sr, minSil = 0.33, minVoice = 0.12) {
+  const hop = Math.round(sr * 0.01), n = Math.floor(x.length / hop), e = new Float32Array(n);
+  for (let i = 0; i < n; i++) e[i] = db(x.subarray(i * hop, (i + 1) * hop));
+  const srt = Array.from(e).sort((a, b) => a - b), floor = srt[Math.floor(n * 0.1)] || -80, thr = Math.max(floor + 12, -55);
+  const segs = []; let s = -1, lastV = -1;
+  for (let i = 0; i < n; i++) { if (e[i] > thr) { if (s < 0) s = i; lastV = i; } else if (s >= 0 && (i - lastV) * 0.01 >= minSil) { segs.push([s, lastV + 1]); s = -1; } }
+  if (s >= 0) segs.push([s, lastV + 1]);
+  return segs.filter(([a, b]) => (b - a) * 0.01 >= minVoice).map(([a, b]) => [Math.max(0, a * hop - sr * 0.06) | 0, Math.min(x.length, b * hop + sr * 0.08) | 0]);
+}
+async function toClip(x, sr) {                 // morceau -> mono 24 kHz normalise -> WAV 16 bits (data URL)
+  let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  const g = pk > 0 ? 0.9 / pk : 1, len = Math.max(1, Math.round(x.length * OUT_SR / sr));
+  const oc = new OfflineAudioContext(1, len, OUT_SR), buf = oc.createBuffer(1, x.length, sr), ch = buf.getChannelData(0);
+  for (let i = 0; i < x.length; i++) ch[i] = x[i] * g;
+  const fade = Math.min(x.length >> 2, Math.round(sr * 0.012)); for (let i = 0; i < fade; i++) { ch[i] *= i / fade; ch[x.length - 1 - i] *= i / fade; }
+  const s = oc.createBufferSource(); s.buffer = buf; s.connect(oc.destination); s.start();
+  const y = (await oc.startRendering()).getChannelData(0), b = new ArrayBuffer(44 + y.length * 2), v = new DataView(b);
+  const W = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  W(0, "RIFF"); v.setUint32(4, 36 + y.length * 2, true); W(8, "WAVE"); W(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, OUT_SR, true); v.setUint32(28, OUT_SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); W(36, "data"); v.setUint32(40, y.length * 2, true);
+  for (let i = 0; i < y.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, y[i])) * 32767, true);
+  let bin = ""; const u8 = new Uint8Array(b); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return "data:audio/wav;base64," + btoa(bin);
+}
+async function decodeFile(f) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), ab = await ctx.decodeAudioData(await f.arrayBuffer());
+  const x = new Float32Array(ab.length); for (let c = 0; c < ab.numberOfChannels; c++) { const d = ab.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += d[i] / ab.numberOfChannels; }
+  ctx.close(); return { x, sr: ab.sampleRate };
+}
+let PLAYER = null;
+async function play(urls) {                   // enchaine des enregistrements comme le fera le PC
+  try { PLAYER && PLAYER.close(); } catch (e) {}
+  const ctx = PLAYER = new (window.AudioContext || window.webkitAudioContext)();
+  let t = ctx.currentTime + 0.05;
+  for (const u of urls) { try { const b = await ctx.decodeAudioData(await (await fetch(u)).arrayBuffer()); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(t); t += b.duration + 0.06; } catch (e) {} }
+}
+const clipUrl = k => P && P.clips && P.clips[k];
+const BUF = {};                                   // sons deja decodes (lecture sans trou pendant la simulation)
+let QCTX = null, QT = 0;
+/* enchainement (comme le PC) : silences coupes, ecart reglable (negatif = les mots se chevauchent en fondu), vitesse reglable */
+const CFGV = () => (DATA && DATA.cfg) || {};
+const GAP = () => (CFGV().gap != null ? +CFGV().gap : 20) / 1000, RATE = () => +CFGV().rate || 1;
+function bounds(b) {                               // debut / fin utiles d'un son (4 % du max, 12 ms gardes)
+  if (b._bd) return b._bd; const x = b.getChannelData(0); let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  const lim = pk * 0.04, k = Math.round(b.sampleRate * 0.012); let i0 = 0, i1 = x.length - 1;
+  while (i0 < x.length && Math.abs(x[i0]) <= lim) i0++; while (i1 > i0 && Math.abs(x[i1]) <= lim) i1--;
+  return (b._bd = [Math.max(0, i0 - k) / b.sampleRate, Math.min(x.length, i1 + k) / b.sampleRate]);
+}
+/* comme sur le PC : silences coupes, pauses internes raccourcies, vitesse sans changer la voix (WSOLA) */
+const PREP = {};
+function squeeze(x, sr) {
+  let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+  if (!pk) return x;
+  const fr = Math.max(1, Math.round(sr * 0.01)), lim = pk * 0.05, n = Math.ceil(x.length / fr), loud = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { let m = 0; for (let i = k * fr; i < Math.min(x.length, (k + 1) * fr); i++) m = Math.max(m, Math.abs(x[i])); loud[k] = m > lim ? 1 : 0; }
+  const out = []; let k = 0;
+  while (k < n) { if (!loud[k]) { let j = k; while (j < n && !loud[j]) j++;
+      if (j - k > 12 && k > 0 && j < n) { out.push(x.subarray(k * fr, (k + 3) * fr), x.subarray((j - 3) * fr, j * fr)); } else out.push(x.subarray(k * fr, Math.min(x.length, j * fr)));
+      k = j; } else { out.push(x.subarray(k * fr, Math.min(x.length, (k + 1) * fr))); k++; } }
+  const y = new Float32Array(out.reduce((a, c) => a + c.length, 0)); let o = 0; out.forEach(c => { y.set(c, o); o += c.length; }); return y;
+}
+function wsola(x, rate, sr) {
+  if (Math.abs(rate - 1) < 0.02 || x.length < sr / 10) return x;
+  const W = Math.round(sr * 0.03), H = W >> 1, tol = Math.round(sr * 0.006), Ha = H * rate, win = new Float32Array(W);
+  for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / W);
+  const n = Math.floor(x.length / rate) + 2 * W, out = new Float32Array(n), ws = new Float32Array(n);
+  let prev = 0, k = 0;
+  for (;; k++) { const nom = Math.floor(k * Ha); if (nom + W + tol >= x.length) break;
+    let pos = nom;
+    if (k) { const r0 = prev + H, lo = Math.max(0, nom - tol), hi = Math.min(x.length - W, nom + tol); let best = -1e30;
+      for (let c = lo; c <= hi; c++) { let v = 0; for (let i = 0; i < W; i += 2) v += x[r0 + i] * x[c + i]; if (v > best) { best = v; pos = c; } } }
+    const o = k * H; for (let i = 0; i < W; i++) { out[o + i] += x[pos + i] * win[i]; ws[o + i] += win[i]; }
+    prev = pos; }
+  const m = k * H + H, y = new Float32Array(m); for (let i = 0; i < m; i++) y[i] = ws[i] > 1e-3 ? out[i] / ws[i] : 0; return y;
+}
+function prepBuf(b, rate, key) {
+  const kk = key + "|" + rate.toFixed(2); if (PREP[kk]) return PREP[kk];
+  const [a, z] = bounds(b), sr = b.sampleRate, x = b.getChannelData(0).subarray(Math.floor(a * sr), Math.floor(z * sr));
+  const y = wsola(squeeze(x, sr), rate, sr), nb = QCTX.createBuffer(1, Math.max(1, y.length), sr); nb.getChannelData(0).set(y);
+  return (PREP[kk] = nb);
+}
+async function enqueue(urls) {                    // une note apres l'autre, jamais par-dessus la note d'avant
+  if (!QCTX) { QCTX = new (window.AudioContext || window.webkitAudioContext)(); QT = 0; }
+  if (QCTX.state === "suspended") await QCTX.resume();
+  const gap = GAP(), rate = RATE(); let t = Math.max(QCTX.currentTime + 0.03, QT);
+  for (const u of urls) { try { const b0 = BUF[u] || (BUF[u] = await QCTX.decodeAudioData(await (await fetch(u)).arrayBuffer()));
+    const b = prepBuf(b0, rate, u), d = b.duration, s = QCTX.createBufferSource(), g = QCTX.createGain(), f = Math.min(0.015, d / 4);
+    s.buffer = b; s.connect(g); g.connect(QCTX.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + f); g.gain.setValueAtTime(1, t + d - f); g.gain.linearRampToValueAtTime(0, t + d);
+    s.start(t); t += d + gap; } catch (e) {} }
+  QT = t + 0.15;
+}
+function flowCtl(id) {                             // reglages d'enchainement (sauves dans la config des voix)
+  const c = CFGV(), gp = c.gap != null ? c.gap : 20, rt = Math.round((+c.rate || 1) * 100);
+  return `<label class="rng"><span>Enchaînement</span><input type="range" id="${id}G" min="-80" max="150" step="10" value="${gp}"><b id="${id}GV">${gp} ms</b></label>
+    <div class="muted" style="margin:-4px 0 4px">négatif = les mots se collent (plus rapide) · positif = plus de blanc entre les mots</div>
+    <label class="rng"><span>Vitesse</span><input type="range" id="${id}R" min="80" max="160" step="5" value="${rt}"><b id="${id}RV">${rt} %</b></label>`;
+}
+function flowBind(id) {
+  const G = $(id + "G"), R = $(id + "R"); if (!G) return;
+  G.oninput = () => { $(id + "GV").textContent = G.value + " ms"; DATA.cfg.gap = +G.value; };
+  R.oninput = () => { $(id + "RV").textContent = R.value + " %"; DATA.cfg.rate = R.value / 100; };
+  G.onchange = R.onchange = () => post("api/voices/cfg", { gap: +G.value, rate: R.value / 100 });
+}
+
+/* =================================== ecrans =================================== */
+async function home() {
+  P = null; PEND = null; stopRec();
+  try { DATA = await (await fetch("api/voices")).json(); } catch (e) { DATA = null; }
+  if (!DATA || DATA.error) DATA = { presets: [], cfg: { on: false, active: {}, lead: 3.5 }, offline: true };
+  if (Array.isArray(DATA.vocab) && DATA.vocab.length) VOCAB = DATA.vocab;
+  if (ENG) { try { await RSIMING.load(); } catch (e) {} }
+  DATA.presets = (DATA.presets || []).filter(p => ENG ? p.kind === "ing" : p.kind !== "ing");
+  const c = DATA.cfg || { active: {} }; c.active = c.active || {};
+  $("sub").textContent = "";
+  $("main").innerHTML = `<div id="msg" class="warn" style="display:none"></div>${ENG ? `<div class="itabs" style="display:none"></div>
+    <div class="card" id="ingLive" data-t="gen"></div>
+    <div class="card" id="ingMacros" data-t="mac"></div>` : `<div class="card"><b>Ta voix à la place du copilote</b>
+      <div class="muted">Enregistre une fois les ${VOCAB.length} mots et phrases du copilote (prompteur ou mot par mot). RSIM les enchaîne pour dire chaque note
+      au bon moment pendant la spéciale, sur le PC. Coupe la voix du copilote dans le menu son du jeu (garde-la seulement pour « Apprendre les notes »).</div></div>`}
+    ${ENG ? `<details class="card" id="ingMore" data-t="gen"><summary style="cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center">🎙 Ma voix enregistrée et jeux <span class="muted" style="font-weight:400;margin-left:6px">· facultatif</span><span style="margin-left:auto;color:#9AA1AB">▾</span></summary>` : ""}
+    <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Mes voix</h2>
+      <div class="row"><button id="bNew" class="pri">+ Nouvelle voix</button><button id="bImp">Importer une voix (.zip)</button></div></div>
+      <div id="newF" style="display:none;margin-top:10px" class="row"><input type="text" id="nName" placeholder="${ENG ? "Nom (ex : Rémi ingénieur)" : "Nom (ex : Rémi FR)"}" maxlength="40">
+        <select id="nGame" style="display:none"><option value=""></option></select><button class="pri" id="nOk">Créer</button></div>
+      ${DATA.presets.length ? DATA.presets.map(p => `<div class="pr"><div><b>${esc(p.name)}</b> <span class="muted">${esc(p.game || "tous les jeux")}${p.author ? " · " + esc(p.author) : ""}</span>
+          <div class="muted">${p.kind === "ing" ? p.n + " / " + p.total + " lignes" : p.n + " / " + p.total + " mots · " + (p.phrases || 0) + " phrases"}</div><div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%"></i></div></div>
+          <div class="row"><button class="pri" data-open="${esc(p.id)}">Ouvrir</button><button data-share="${esc(p.id)}">Partager</button>
+          <button data-del="${esc(p.id)}">Supprimer</button></div></div>`).join("") : '<div class="muted" style="padding:14px 0">Pas encore de voix. Crée-en une, puis enregistre-toi avec le prompteur.</div>'}</div>
+    <div class="card"><h2 style="margin:0 0 6px">En course (PC)</h2>
+      <div class="row" style="justify-content:space-between"><div class="muted">${ENG ? "L'ingénieur parle par le PC (casque ou haut-parleurs) ; le micro du PC écoute « Ingénieur… »." : "Les notes sont dites par le PC (casque ou haut-parleurs) avec un peu d'avance selon ta vitesse."}</div>
+      <button id="bOn" class="${c.on ? "on" : ""}">${c.on ? "● Ta voix est active" : "Activer ta voix en course"}</button></div>
+      <div style="display:grid;gap:8px;margin-top:10px">${GAMES.map(g => `<label class="rng" style="grid-template-columns:120px minmax(0,1fr)"><span>${g}</span><select data-g="${g}"><option value="">— voix du jeu —</option>
+        ${DATA.presets.map(p => `<option value="${esc(p.id)}"${c.active[g] === p.id ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("")}
+      ${ENG ? "" : `<label class="rng"><span>Avance</span><input type="range" id="lead" min="1.5" max="6" step="0.5" value="${c.lead || 3.5}"><b id="leadV">${c.lead || 3.5} s</b></label>`}
+      ${flowCtl("h")}</div>
+      ${ENG ? "" : `<div style="margin-top:12px"><b>Départ : « 5, 4, 3, 2, 1, partez ! »</b>
+        <div class="muted">Chaque jeu lance la spéciale avec un timing différent. Règle le décalage pour que « partez » tombe pile au départ, puis teste.</div>
+        <div style="display:grid;gap:8px;margin-top:8px">${GAMES.map(g => { const o = +((c.start || {})[g] || 0);
+          return `<label class="rng" style="grid-template-columns:120px minmax(0,1fr) 64px auto"><span>${g}</span><input type="range" data-st="${g}" min="-2" max="2" step="0.1" value="${o}"><b>${o > 0 ? "+" : ""}${o.toFixed(1)} s</b><button data-cd="${g}">▶ Test</button></label>`; }).join("")}</div>
+        <div id="cdBig" style="display:none;text-align:center;font:900 64px/1.1 sans-serif;margin-top:8px"></div></div>`}
+      ${DATA.offline ? '<div class="warn" style="margin-top:10px">Hors-ligne : tu peux enregistrer ta voix ici ; la lecture en course se règle quand le PC est connecté.</div>' : ""}</div>${ENG ? "</details>" : ""}`;
+  if (ENG) { const MAC = new URLSearchParams(location.search).has("mac");      /* Ingenieur = reglages seuls ; Macros = page a part (accueil) */
+    ingLive(); macLive(true); itab(MAC ? "mac" : "gen");
+    const h1 = document.querySelector("header h1, h1"); if (MAC && h1) h1.textContent = "Macros vocales"; }
+  $("bNew").onclick = () => { $("newF").style.display = "flex"; $("nName").focus(); };
+  $("nOk").onclick = async () => { const name = $("nName").value.trim() || "Ma voix"; const r = await post("api/voices/preset", { name, game: $("nGame").value, kind: ENG ? "ing" : "copilote" });
+    if (r && r.id) { if ($("nGame").value) await post("api/voices/cfg", { active: { [$("nGame").value]: r.id } }); openPreset(r.id); } };
+  $("bImp").onclick = () => $("fZip").click();
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPreset(b.dataset.open));
+  document.querySelectorAll("[data-share]").forEach(b => b.onclick = () => sharePreset(b.dataset.share, b));
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (!ask("Supprimer cette voix et tous ses enregistrements ?")) return; await post("api/voices/delete", { id: b.dataset.del }); home(); });
+  $("bOn").onclick = async () => { await post("api/voices/cfg", { on: !c.on }); home(); };
+  document.querySelectorAll("[data-g]").forEach(s => s.onchange = () => post("api/voices/cfg", { active: { [s.dataset.g]: s.value } }));
+  if ($("lead")) { $("lead").oninput = e => { $("leadV").textContent = e.target.value + " s"; };
+    $("lead").onchange = e => post("api/voices/cfg", { lead: +e.target.value }); }
+  flowBind("h");
+  document.querySelectorAll("[data-st]").forEach(r => { r.oninput = () => { const o = +r.value; r.nextElementSibling.textContent = (o > 0 ? "+" : "") + o.toFixed(1) + " s"; };
+    r.onchange = () => post("api/voices/cfg", { start: { [r.dataset.st]: +r.value } }); });
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => countdown(b.dataset.cd));
+}
+/* test du depart : compte a rebours avec ta voix (cd5..cd1, go) ; "partez" decale du reglage du jeu */
+async function countdown(g) {
+  const pid = (DATA.cfg.active || {})[g] || (DATA.presets[0] || {}).id; if (!pid) return msg("Crée d'abord une voix et enregistre les lignes « Départ ».");
+  P = await (await fetch("api/voices/preset?id=" + encodeURIComponent(pid))).json();
+  const o = +((DATA.cfg.start || {})[g] || 0), big = $("cdBig"); big.style.display = "";
+  const step = (txt, k, ms) => setTimeout(() => { big.textContent = txt; big.style.color = k === "go" ? "#2fd06b" : "#fff"; const u = clipUrl(k); if (u) enqueue([u]); }, ms);
+  ["cd5", "cd4", "cd3", "cd2", "cd1"].forEach((k, i) => step(String(5 - i), k, i * 1000));
+  step("PARTEZ !", "go", 5000 + o * 1000); setTimeout(() => { big.style.display = "none"; }, 6500 + Math.max(0, o * 1000));
+}
+const ask = m => { try { return confirm(m); } catch (e) { return true; } };
+/* ---------- partage : une voix = un .zip (preset.json + un .wav par ligne), meme format sur le PC et le telephone ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipMake(files) {                          // zip sans compression (les .wav ne gagnent presque rien)
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  files.forEach(({ name, data }) => { const nm = enc.encode(name), c = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, c, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, data);
+    const d = new DataView(new ArrayBuffer(46)); d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint32(16, c, true);
+    d.setUint32(20, data.length, true); d.setUint32(24, data.length, true); d.setUint16(28, nm.length, true); d.setUint32(42, off, true);
+    cen.push(new Uint8Array(d.buffer), nm); off += 30 + nm.length + data.length; });
+  const csz = cen.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csz, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: "application/zip" });
+}
+async function zipRead(buf) {                      // lit un .zip (sans compression ou deflate, ex. celui du PC)
+  const u = new Uint8Array(buf), v = new DataView(buf), out = []; let e = u.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error("ce n'est pas un .zip");
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true), dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const meth = v.getUint16(p + 10, true), csz = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true),
+      lo = v.getUint32(p + 42, true), name = dec.decode(u.subarray(p + 46, p + 46 + nl));
+    const ds = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true); let data = u.slice(ds, ds + csz);
+    if (meth === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    else if (meth !== 0) throw new Error("compression non gérée");
+    out.push({ name: name.split("/").pop(), data }); p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function sharePreset(id, btn) {
+  const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Préparation…";
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.Capacitor) {        // PC : le fichier va sur le Bureau
+    try { const r = await (await fetch("api/voices/save?id=" + encodeURIComponent(id))).json();
+      if (!r.ok) throw new Error(r.error || "erreur");
+      msg("Voix enregistrée sur ton Bureau : " + r.file.split(/[\\/]/).pop() + " — envoie ce fichier (WhatsApp, mail, Drive…) ; l'autre l'importe avec « Importer une voix (.zip) ».", true);
+    } catch (e) { msg("Partage impossible : " + e.message); }
+    btn.disabled = false; btn.textContent = t0; return;
+  }
+  try {
+    const p = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json(), files = [];
+    const info = { id: p.id, name: p.name, game: p.game || "", author: p.author || "", phrases: p.phrases || [], kind: p.kind || "copilote", version: 1, app: ENG ? "RSIM voix ingénieur" : "RSIM voix copilote" };
+    files.push({ name: "preset.json", data: new TextEncoder().encode(JSON.stringify(info, null, 1)) });
+    for (const [k, u] of Object.entries(p.clips || {})) files.push({ name: k + ".wav", data: new Uint8Array(await (await fetch(u)).arrayBuffer()) });
+    const fname = (ENG ? "ingenieur_" : "voix_") + (p.name || id).replace(/[^\p{L}\p{N}_-]+/gu, "_") + ".zip", blob = zipMake(files), file = new File([blob], fname, { type: "application/zip" });
+    let shared = false;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) try { await navigator.share({ files: [file], title: (ENG ? "Voix ingénieur RSIM : " : "Voix copilote RSIM : ") + p.name,
+      text: ENG ? "Ma voix d'ingénieur pour RSIM (Mode GT3 › Voix ingénieur › Importer)" : "Ma voix de copilote pour RSIM (Voix copilote › Importer)" }); shared = true; }
+      catch (e) { if (e.name === "AbortError") throw e; }                    // partage refuse : on telecharge le fichier a la place
+    if (!shared) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  } catch (e) { if (e.name !== "AbortError") msg("Partage impossible : " + e.message); }
+  btn.disabled = false; btn.textContent = t0;
+}
+$("fZip").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const files = await zipRead(await f.arrayBuffer()), pj = files.find(x => x.name === "preset.json");
+    const info = pj ? JSON.parse(new TextDecoder().decode(pj.data)) : {}, ex = (DATA.presets || []).map(x => x.id);
+    let id = String(info.id || "voix").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 34) || "voix", base = id, k = 2; while (ex.includes(id)) id = base + "_" + k++;
+    const r = await post("api/voices/preset", { id, name: info.name || f.name.replace(/\.zip$/i, ""), game: info.game || "", author: info.author || "", phrases: info.phrases || [], kind: info.kind || (files.some(x => /^i_/.test(x.name)) ? "ing" : "copilote") });
+    if ((r.kind || info.kind) === "ing" && !ENG) msg("C'est une voix d'ingénieur : elle se trouve dans Mode GT3 › Voix ingénieur.");
+    if (!r || !r.id) throw new Error(r && r.error || "création refusée");
+    let n = 0; for (const x of files) if (/\.wav$/i.test(x.name)) { const q = await post("api/voices/clip", { id: r.id, key: x.name.slice(0, -4), wav: "data:audio/wav;base64," + b64(x.data) }); if (q && q.clips) n++; }
+    await openPreset(r.id); msg("Voix « " + (info.name || r.id) + " » importée : " + n + " enregistrements ✔", true);
+  } catch (x) { msg("Import impossible : " + x.message); } };
+function msg(t, ok) { const m = $("msg"); if (m) { m.className = ok ? "ok" : "warn"; m.textContent = t; m.style.display = t ? "block" : "none"; } else if (t) alert(t); }
+
+async function openPreset(id) {
+  if (ENG) { try { await RSIMING.load(); } catch (e) {} }
+  P = await (await fetch("api/voices/preset?id=" + encodeURIComponent(id))).json();
+  if (!P || P.error) return home();
+  P.clips = P.clips || {}; P.phrases = P.phrases || []; await loadStagePhrases(); render();
+}
+function render() {
+  stopRec(); if (SIM) { clearInterval(SIM.t); SIM = null; }
+  IT = script();
+  const done = IT.filter(v => clipUrl(v.key)).length, nph = IT.filter(v => v.key.startsWith("p_")).length;
+  $("sub").textContent = P.name;
+  setTimeout(() => document.querySelectorAll("[data-gf]").forEach(b => b.onclick = () => { GF = b.dataset.gf; try { localStorage.setItem("rsimVoxGame", GF); } catch (e) {} render(); }), 0);
+  $("main").innerHTML = `<div class="row"><button id="bBack">← Mes voix</button><b>${esc(P.name)}</b><span class="muted">voix universelle</span>
+      <button id="bShare" style="margin-left:auto">📤 Partager</button></div>
+    ${ENG ? "" : `<div class="row" style="margin:0 0 8px">${[["", "Base (tous les jeux)"]].concat(GSPEC.map(g => [g, g])).map(([g, l]) => {
+        const miss = g ? VOCAB.filter(x => vsec(x) === g && !clipUrl(x.key || x[0])).length : 0;
+        return `<button data-gf="${esc(g)}" class="${GF === g ? "on" : ""}">${esc(l)}${g ? (miss ? " · " + miss + " à faire" : " ✔") : ""}</button>`; }).join("")}</div>`}
+    <div class="card"><div class="row" style="justify-content:space-between"><div><b>${done} / ${IT.length} lignes enregistrées${GF ? " pour " + esc(GF) : ""}</b>
+      <div class="muted">${ENG ? "Phrases entières d'abord (drapeaux, spotter, course, réponses), puis les débuts de phrases, les nombres et les unités que l'ingénieur enchaîne pour les réponses chiffrées."
+        : `${nph} phrases dites d'une traite (ta vraie voix, avec les liaisons) puis ${IT.length - nph} mots seuls qui servent de secours pour tout ce qui n'a pas de phrase.`}
+      Tu peux t'arrêter et reprendre : le prompteur repart à la première ligne manquante.</div></div></div>
+      <div class="bar" style="width:100%"><i style="width:${Math.round(done / Math.max(1, IT.length) * 100)}%"></i></div>
+      <details style="margin-top:8px${ENG ? ";display:none" : ""}"><summary class="muted">+ Ajouter une phrase à moi</summary>
+        <div class="row" style="margin-top:8px"><input type="text" id="phTxt" placeholder="ex : attention danger dans 400 mètres" style="flex:1"><button class="pri" id="phAdd">+ Ajouter</button></div>
+        <div class="muted">Avec les mots du copilote : gauche / droite, 1 à 6, épingle, serre, long, sur, crête, attention, dans, 100, mètres…</div></details></div>
+    <div class="tabs">${[["prompt", "📜 Prompteur"], ["word", "🎙 Ligne par ligne"], ["list", "✔ Vérifier / corriger"], ["test", "▶ Tester"]]
+      .map(([v, l]) => `<button data-v="${v}" class="${VIEW === v ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="card row" id="micBar" style="flex-wrap:wrap;gap:8px;align-items:center"></div>
+    <div id="msg" class="warn" style="display:none"></div><div id="view"></div>`;
+  micBar();
+  $("bBack").onclick = home;
+  $("bShare").onclick = () => sharePreset(P.id, $("bShare"));
+  $("phAdd").onclick = async () => { const ks = noteKeys($("phTxt").value);
+    if (ks.length < 2) return msg("Phrase non reconnue : utilise les mots du copilote (au moins 2).");
+    const k = pkey(ks); if (!P.phrases.includes(k)) P.phrases.push(k);
+    const r = await post("api/voices/preset", { id: P.id, phrases: P.phrases }); if (r && r.phrases) P.phrases = r.phrases; render(); msg("Ajoutée : « " + phraseSay(ks) + " »", true); };
+  document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIEW = b.dataset.v; render(); });
+  ({ prompt: viewPrompt, word: viewWord, list: viewList, test: ENG ? viewTestIng : viewTest })[VIEW]();
+}
+
+/* ---------- 1) prompteur : on lit tout le texte d'une traite, une pause entre chaque ligne ---------- */
+function viewPrompt() {
+  let sec = "";
+  $("view").innerHTML = `<div class="card"><div class="muted">Lis chaque ligne à voix haute, <b>deux secondes de pause</b> entre deux lignes. Dis chaque phrase d'une traite avec les liaisons, comme en spéciale
+      ${ENG ? "(ton naturel d'ingénieur à la radio, calme et clair)" : "(« droite-eu trois », « épingle-eu droite »)"}. La ligne en cours avance toute seule à chaque pause. Arrête quand tu veux : la prochaine fois tu repars
+      où tu en étais (ou touche une ligne pour repartir de là). Après l'arrêt, tu vérifies dans « Vérifier / corriger ».</div>
+    <div class="row" style="margin:10px 0"><button class="rec" id="bRec">● Enregistrer tout le texte</button><button id="bFile">Importer un enregistrement</button>
+      <span class="muted" id="st"></span></div><div class="lvl"><i id="lv"></i></div>
+    <div class="tp" id="tp" style="margin-top:10px">${IT.map((v, i) => { const h = v.sec !== sec ? (sec = v.sec, `<h4>${esc(v.sec)}</h4>`) : "";
+      return h + `<div class="it ${clipUrl(v.key) ? "has" : ""}" id="it${i}"><small>${i + 1}</small><span>${esc(v.text)}</span></div>`; }).join("")}</div></div>`;
+  const first = IT.findIndex(v => !clipUrl(v.key));
+  let START = first < 0 ? 0 : first, cur = START, said = 0;
+  const mark = i => { document.querySelectorAll(".tp .it").forEach((el, k) => { el.classList.toggle("cur", k === i); el.classList.toggle("done", k < i); });
+    const el = $("it" + i), tp = $("tp"); if (el && tp) tp.scrollTop = el.offsetTop - tp.offsetTop - tp.clientHeight / 2 + el.clientHeight / 2; };
+  mark(START);
+  document.querySelectorAll(".tp .it").forEach((el, k) => el.onclick = () => { if (AUD.on) return; START = cur = k; mark(k); $("st").textContent = "Départ ligne " + (k + 1); });
+  $("bRec").onclick = async () => {
+    if (AUD.on) { $("bRec").disabled = true; $("st").textContent = "Découpage…"; const r = AUD.stop(); await afterFull(r.x, r.sr, START, said); return; }
+    try { cur = START; mark(START); said = 0;
+      await AUD.start(vad(() => { said++; cur = Math.min(IT.length - 1, cur + 1); mark(cur); $("st").textContent = said + " lues · ligne " + (cur + 1) + " / " + IT.length; },
+        (d, thr) => { $("lv").style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; $("lv").style.background = d > thr ? "#2fd06b" : "#555"; }));
+      $("bRec").textContent = "■ Terminer"; $("st").textContent = "Parle… (calibrage du silence au début)";
+    } catch (e) { msg(e.message); }
+  };
+  $("bFile").onclick = () => { $("fAudio").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    $("st").textContent = "Lecture du fichier…"; try { const r = await decodeFile(f); await afterFull(r.x, r.sr, START, 0); } catch (x) { msg("Fichier audio illisible : " + x.message); } }; $("fAudio").click(); };
+}
+async function afterFull(x, sr, start = 0, said = 0) {
+  let segs = split(x, sr, SIL() - 0.05);
+  const room = IT.length - start;
+  const head = segs.length && (segs[0][0] === 0 || (segs[0][0] < sr * 0.35 && segs[0][1] - segs[0][0] < sr * 0.3));   // mot coupe / clic du bouton au debut
+  if (head && segs.length > (said || room)) segs = segs.slice(1);
+  while (segs.length > room) {             // morceaux en trop : on enleve les plus courts s'ils ressemblent a des bruits
+    let k = 0; segs.forEach((g, i) => { if (g[1] - g[0] < segs[k][1] - segs[k][0]) k = i; });
+    if (segs[k][1] - segs[k][0] > sr * 0.22) break; segs.splice(k, 1); }
+  if (!segs.length) { msg("Aucune voix détectée : parle plus fort ou rapproche le micro."); render(); return; }
+  PEND = { x, sr, segs, start, map: IT.map((v, i) => i >= start && i - start < segs.length ? i - start : -1) };
+  VIEW = "list"; render();
+  const exp = said || segs.length, ok = !said || segs.length === said;
+  msg(ok ? `${segs.length} lignes enregistrées (lignes ${start + 1} à ${start + segs.length}) : écoute-les puis « Enregistrer tout ».`
+    : `${segs.length} morceaux trouvés pour ${exp} lignes lues : décale (← →) là où ça se décale, puis « Enregistrer tout ».`, ok);
+  const el = document.querySelector(".li.pend"); if (el) el.scrollIntoView({ block: "center" });
+}
+
+/* ---------- 2) mot par mot : un mot affiche en grand, il s'enregistre tout seul et on passe au suivant ---------- */
+let WI = 0;
+function viewWord() {
+  const first = IT.findIndex(v => !clipUrl(v.key)); if (WI === 0 && first > 0) WI = first;
+  $("view").innerHTML = `<div class="card"><div class="muted" id="wpos"></div><div class="big" id="word"></div><div class="lvl"><i id="lv"></i></div>
+    <div class="row" style="margin-top:10px;justify-content:center"><button id="wPrev">◀</button><button class="rec" id="wRec">● Démarrer</button>
+      <button id="wPlay">▶ Écouter</button><button id="wNext">▶▶</button></div>
+    <div class="muted" style="text-align:center;margin-top:8px" id="wst">Appuie sur Démarrer puis dis le mot : RSIM l'enregistre au silence et passe au suivant.</div></div>`;
+  const show = () => { const v = IT[WI]; $("word").textContent = v.text; $("word").style.fontSize = v.text.length > 18 ? "clamp(24px,6.5vw,44px)" : ""; $("wpos").textContent = `${WI + 1} / ${IT.length} · ${v.sec}${clipUrl(v.key) ? " · ✔ déjà enregistré" : ""}`;
+    $("wPlay").disabled = !clipUrl(v.key); };
+  show();
+  $("wPrev").onclick = () => { WI = Math.max(0, WI - 1); show(); };
+  $("wNext").onclick = () => { WI = Math.min(IT.length - 1, WI + 1); show(); };
+  $("wPlay").onclick = () => clipUrl(IT[WI].key) && play([clipUrl(IT[WI].key)]);
+  $("wRec").onclick = async () => {
+    if (AUD.on) { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "En pause."; return; }
+    let base = 0;
+    try { await AUD.start(vad(async (a, b) => {
+        const all = AUD.chunks, sr = AUD.sr, n = all.reduce((s, c) => s + c.length, 0), x = new Float32Array(n); let o = 0; all.forEach(c => { x.set(c, o); o += c.length; });
+        const s0 = Math.max(0, Math.round(a * sr - sr * 0.08) - base), s1 = Math.min(x.length, Math.round(b * sr + sr * 0.1) - base);
+        if (s1 - s0 < sr * 0.1) return;
+        const key = IT[WI].key, wav = await toClip(x.subarray(s0, s1), sr);
+        const r = await post("api/voices/clip", { id: P.id, key, wav }); if (r && r.clips) P.clips = r.clips;
+        $("wst").textContent = "✔ « " + IT[WI].text + " » enregistré"; if (WI < IT.length - 1) { WI++; show(); } else { stopRec(); $("wRec").textContent = "● Démarrer"; $("wst").textContent = "Terminé ✔"; }
+      }, (d, thr) => { const l = $("lv"); if (l) { l.style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; l.style.background = d > thr ? "#2fd06b" : "#555"; } }));
+      $("wRec").textContent = "■ Pause"; $("wst").textContent = "À toi : dis le mot affiché.";
+    } catch (e) { msg(e.message); }
+  };
+}
+function stopRec() { if (AUD.on) AUD.stop(); }
+
+/* ---------- 3) verifier / corriger : chaque ligne, son enregistrement, refaire une ligne ---------- */
+function viewList() {
+  const pend = PEND;
+  const seg = i => pend && pend.map[i] >= 0 ? pend.segs[pend.map[i]] : null;
+  $("view").innerHTML = `<div class="card">${pend ? `<div class="row" style="margin-bottom:10px"><button class="pri" id="bSaveAll">💾 Enregistrer tout (${pend.map.filter(m => m >= 0).length})</button>
+      <button id="bDrop">Annuler le découpage</button><span class="muted">Orange = pas encore enregistré. ← → décale cette ligne et les suivantes.</span></div>` : ""}
+    <div class="list">${IT.map((v, i) => { const sg = seg(i), has = !!clipUrl(v.key);
+      return `<div class="li ${sg ? "pend" : has ? "has" : ""}"><span class="k">${i + 1}</span><div><b>${esc(v.text)}</b> <span class="muted">${sg ? "nouveau (" + ((sg[1] - sg[0]) / pend.sr).toFixed(1) + " s)" : has ? "enregistré" : "manquant"}</span></div>
+        <div class="act">${sg ? `<button data-l="${i}" title="Décaler vers le morceau précédent">←</button><button data-r="${i}" title="Décaler vers le morceau suivant">→</button>` : ""}
+        <button data-p="${i}" ${sg || has ? "" : "disabled"}>▶</button><button data-rec="${i}" title="Refaire cette ligne">🎙</button>${has && !sg ? `<button data-x="${i}" title="Effacer">✕</button>` : ""}</div></div>`; }).join("")}</div></div>`;
+  document.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const i = +b.dataset.p, sg = seg(i);
+    if (sg) play([await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr)]); else play([clipUrl(IT[i].key)]); });
+  document.querySelectorAll("[data-l],[data-r]").forEach(b => b.onclick = () => { const i = +(b.dataset.l || b.dataset.r), d = b.dataset.l ? -1 : 1;
+    for (let k = i; k < IT.length; k++) if (pend.map[k] >= 0 || k === i) { const v = pend.map[k] + d; pend.map[k] = v >= 0 && v < pend.segs.length ? v : -1; }
+    viewList(); });
+  document.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => { const r = await post("api/voices/clip", { id: P.id, key: IT[+b.dataset.x].key, delete: true }); if (r && r.clips) P.clips = r.clips; viewList(); });
+  document.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => { WI = +b.dataset.rec; if (PEND) PEND.map[WI] = -1; VIEW = "word"; render(); });
+  if (pend) {
+    $("bDrop").onclick = () => { PEND = null; viewList(); msg(""); };
+    $("bSaveAll").onclick = async () => { $("bSaveAll").disabled = true; let k = 0;
+      for (let i = 0; i < IT.length; i++) { const sg = seg(i); if (!sg) continue; $("bSaveAll").textContent = "Enregistrement… " + (++k);
+        const r = await post("api/voices/clip", { id: P.id, key: IT[i].key, wav: await toClip(pend.x.subarray(sg[0], sg[1]), pend.sr) }); if (r && r.clips) P.clips = r.clips; }
+      PEND = null; render(); msg(k + " enregistrements gardés ✔", true); };
+  }
+}
+
+/* ---------- simulation : la voiture "roule" une speciale et ta voix dit les notes ---------- */
+let SIM = null, OVS = "classic", LASTPN = null;
+try { OVS = localStorage.getItem("rsimOvStyle") || "classic"; } catch (e) {}
+if (!["acr", "dr2", "classic", "arcade", "elegant", "real", "sign"].includes(OVS)) OVS = "acr";
+function showNotes(pn) {                            // envoie les notes a l'apercu (meme rendu que l'overlay PC)
+  LASTPN = pn; const f = $("ovv"); if (f && f.contentWindow) f.contentWindow.postMessage({ pn, style: OVS }, "*");
+}
+async function simBind() {
+  let L = []; try { L = await (await fetch("api/pacenotes")).json(); } catch (e) {}
+  const sel = $("sStage"); if (!sel) return;
+  if (!Array.isArray(L) || !L.length) { sel.innerHTML = "<option>Aucune spéciale avec des notes</option>"; $("sGo").disabled = true; return; }
+  sel.innerHTML = L.map(x => `<option value="${esc(x.key)}">${esc(x.track)} · ${x.n} notes</option>`).join("");
+  $("sSpd").oninput = e => $("sSpdV").textContent = e.target.value + " km/h";
+  $("sLead").oninput = e => $("sLeadV").textContent = e.target.value + " s";
+  $("sGo").onclick = async () => {
+    if (SIM) { clearInterval(SIM.t); SIM = null; $("sGo").textContent = "▶ Rouler"; return; }
+    const j = await (await fetch("api/pacenotes/stage?k=" + encodeURIComponent(sel.value))).json(); if (!j.notes) return msg(j.error || "Notes introuvables");
+    const miss = new Set(); j.notes.forEach(n => resolve(noteKeys(n.text)).forEach(([u, t]) => { if (!u) miss.add(t); }));
+    if (miss.size) msg("Pas encore enregistré : " + [...miss].join(", ") + " (sautés)");
+    QT = 0; await enqueue([]);                     // debloque le son (clic) avant de rouler
+    SIM = { d: 0, said: new Set(), last: performance.now(), j };
+    $("sGo").textContent = "■ Stop";
+    SIM.t = setInterval(() => { const now = performance.now(), v = +$("sSpd").value / 3.6, dt = (now - SIM.last) / 1000; SIM.last = now; SIM.d += v * dt;
+      const ahead = Math.max(45, v * +$("sLead").value), ns = SIM.j.notes;
+      ns.forEach(n => { if (!SIM.said.has(n.id) && n.at >= SIM.d - 5 && n.at - SIM.d <= ahead) { SIM.said.add(n.id); enqueue(resolve(noteKeys(n.text)).map(r => r[0]).filter(Boolean));
+        $("sNote").textContent = n.text; } });
+      showNotes({ d: SIM.d, len: SIM.j.len, next: ns.filter(n => n.at >= SIM.d - 5).slice(0, 3).map(n => ({ t: n.text, in: Math.round(n.at - SIM.d) })) });
+      const nx = ns.filter(n => n.at > SIM.d).slice(0, 2);
+      $("sPos").textContent = Math.round(SIM.d) + " / " + (SIM.j.len || "?") + " m";
+      $("sNext").textContent = nx.length ? "Ensuite : " + nx.map(n => n.text + " (" + Math.round(n.at - SIM.d) + " m)").join(" · ") : "";
+      if (SIM.d >= (SIM.j.len || 0) + 30) { clearInterval(SIM.t); SIM = null; $("sGo").textContent = "▶ Rouler"; $("sNote").textContent = "Arrivée !";
+        if (clipUrl("arrivee")) enqueue([clipUrl("arrivee")]); } }, 100);
+  };
+}
+
+/* ---------- 4) tester : composer une note comme en spéciale ---------- */
+function viewTest() {
+  const ex = ["droite 3 serre", "gauche 4 long · 100", "attention danger dans 400 mètres", "droite épingle", "gauche 6 et droite 5"];
+  $("view").innerHTML = `<div class="card"><div class="row"><input type="text" id="tTxt" value="droite 3 serre · 100" style="flex:1" aria-label="Note à dire">
+      <button class="pri" id="tPlay">▶ Écouter ici</button>${DATA && !DATA.offline ? '<button id="tPC">🔊 Sur le PC</button>' : ""}</div>
+    <div class="row" style="margin-top:8px">${ex.map(t => `<button data-ex="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+    <div class="muted" id="tInfo" style="margin-top:8px"></div>
+    <div style="margin-top:10px">${flowCtl("t")}</div></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><b>Ce que tu verras en jeu</b><div class="row">${[["acr", "ACR"], ["dr2", "DiRT 2.0"], ["classic", "Classique"], ["arcade", "Arcade"], ["elegant", "Élégant"], ["real", "Réel"], ["sign", "Panneau"]]
+      .map(([v, l]) => `<button data-ov="${v}" class="${OVS === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+      <div class="ovv"><iframe id="ovv" src="overlay.html?embed&style=${OVS}&scale=${Math.max(0.45, Math.min(1, (Math.min(innerWidth, 1100) - 70) / 640)).toFixed(2)}" title="Aperçu des notes en jeu"></iframe></div></div>
+    <div class="card"><b>Rouler une spéciale avec ta voix</b><div class="muted">RSIM fait défiler la spéciale à la vitesse choisie et te lit chaque note
+      avec l'avance réglée, comme en course.</div>
+      <div class="row" style="margin-top:8px"><select id="sStage" style="flex:1"></select></div>
+      <label class="rng" style="margin-top:8px"><span>Vitesse</span><input type="range" id="sSpd" min="40" max="160" step="10" value="90"><b id="sSpdV">90 km/h</b></label>
+      <label class="rng"><span>Avance</span><input type="range" id="sLead" min="1.5" max="6" step="0.5" value="${(DATA && DATA.cfg && DATA.cfg.lead) || 3.5}"><b id="sLeadV">${(DATA && DATA.cfg && DATA.cfg.lead) || 3.5} s</b></label>
+      <div class="row" style="margin-top:8px"><button class="pri" id="sGo">▶ Rouler</button><span class="muted" id="sPos"></span></div>
+      <div class="big" id="sNote" style="font-size:clamp(28px,8vw,52px)">—</div><div class="muted" id="sNext" style="text-align:center"></div></div>`;
+  simBind(); flowBind("t");
+  document.querySelectorAll("[data-ov]").forEach(b => b.onclick = () => { OVS = b.dataset.ov; try { localStorage.setItem("rsimOvStyle", OVS); } catch (e) {}
+    document.querySelectorAll("[data-ov]").forEach(x => x.classList.toggle("on", x === b)); showNotes(LASTPN); });
+  const go = async where => { const keys = noteKeys($("tTxt").value), rs = resolve(keys);
+    $("tInfo").innerHTML = keys.length ? "Enchaînement : " + rs.map(([u, t]) => u ? (t.includes(" ") ? "<b>« " + esc(t) + " »</b>" : esc(t)) : "<s>" + esc(t) + "</s>").join(" + ")
+      + " <span class='muted'>(en gras : phrase entière, barré : pas enregistré)</span>" : "Aucun mot reconnu.";
+    showNotes({ d: 0, next: [{ t: $("tTxt").value.trim(), in: 60 }] });
+    if (where === "pc") post("api/voices/test", { id: P.id, text: $("tTxt").value }); else enqueue(rs.map(r => r[0]).filter(Boolean)); };
+  $("tPlay").onclick = () => go("ici"); if ($("tPC")) $("tPC").onclick = () => go("pc");
+  document.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("tTxt").value = b.dataset.ex; go("ici"); });
+}
+/* liste des phrases a dire a l'ingenieur, rangees par categorie */
+const CAT_ORDER = ["Course et position", "Tours et chronos", "Essence et stratégie", "Pneus, freins, moteur", "Réglages de la voiture", "Séance et conditions", "Rallye", "Conversation", "Divers"];
+function phraseGuide(S) {
+  const w = esc(S.wake || "ingénieur"), qs = (RSIMING.cat && RSIMING.cat.questions) || [], by = {};
+  qs.forEach(q => (by[q.cat || "Divers"] = by[q.cat || "Divers"] || []).push(q));
+  const sec = (t, rows) => `<div style="margin-top:10px"><div style="font-weight:800;color:var(--acc,#e10600);margin-bottom:4px">${t}</div>
+    <div style="columns:2;column-gap:24px;font-size:13.5px">${rows.map(r => `<div style="break-inside:avoid;margin-bottom:5px"><b>${esc(r[0])}</b><br><span class="muted">« ${r[1].map(esc).join(" » · « ")} »</span></div>`).join("")}</div></div>`;
+  let h = `<div class="muted" style="font-size:12.5px;margin-top:6px">Commence par « ${w} », ex : « ${w} combien d'essence ». Ou dis « ${w} play » : 🎧 s'affiche en haut à droite du dash et tu parles sans le mot d'appel (« ${w} pause » pour arrêter).</div>`;
+  h += sec("🎧 Micro ouvert", [["Activer (plus besoin du mot d'appel)", [w + " play", w + " écoute"]], ["Couper", [w + " pause", w + " stop"]]]);
+  CAT_ORDER.concat(Object.keys(by).filter(c => !CAT_ORDER.includes(c))).forEach(c => {
+    if (by[c]) h += sec("💬 " + c, by[c].map(q => [q.text, (q.says || []).slice(0, 3)]));
+  });
+  h += sec("📺 Changer d'écran", [["Page du dash auto", ["page un", "page deux", "page suivante"]], ["Dash auto", ["dash delta", "dash classement", "dash voiture"]],
+    ["Carte / radar", ["dash circuit", "dash radar"]], ["Retour", ["dash auto", "écran principal"]]]
+    .concat((S.dashes || []).map(f => ["Favori : " + (f.name || f.say), ["dash " + f.say]])));
+  h += sec("🎮 Lancer / fermer un jeu", [["Lancer", ["lance raceroom", "ouvre assetto corsa rally", "lance le mans ultimate"]], ["Fermer", ["ferme raceroom", "quitte assetto corsa"]],
+    ["Jeux reconnus", ["raceroom", "assetto corsa", "assetto corsa rally", "acc", "assetto corsa evo", "le mans ultimate", "automobilista", "dirt rally", "wrc", "beamng"]]]);
+  return h;
+}
+/* ---------- 4 bis) tester l'ingenieur : questions, messages automatiques, course simulee ---------- */
+let SIMI = null;
+function sayKeys(keys) {                                     // cles -> sons enregistres (les manquants sont sautes et barres)
+  const rs = keys.map(k => [clipUrl(k), RSIMING.text(k)]);
+  $("iInfo").innerHTML = rs.map(([u, t]) => u ? esc(t) : "<s>" + esc(t) + "</s>").join(" · ") + (rs.some(r => !r[0]) ? " <span class='muted'>(barré : pas encore enregistré)</span>" : "");
+  enqueue(rs.map(r => r[0]).filter(Boolean));
+}
+function viewTestIng() {
+  const D = RSIMING.demo(), C = RSIMING.cat, AUTO = C.msgs.filter(m => m.auto);
+  $("view").innerHTML = `<div class="card"><b>Pose ta question</b><div class="muted">Comme en course après « Ingénieur… » (course de démo : P5 sur 22, tour 14 sur 20, 23 L d'essence).</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="iQ" placeholder="ex : combien de tours il reste" style="flex:1"><button class="pri" id="iAsk">▶ Demander</button></div>
+      <div class="row" style="margin-top:8px">${C.questions.filter(q => !/^(repeat|mute|unmute)$/.test(q.id)).map(q => `<button data-q="${q.id}">${esc(q.text)}</button>`).join("")}</div>
+      <div class="ok" id="iInfo" style="margin-top:10px">—</div><div style="margin-top:10px">${flowCtl("t")}</div></div>
+    <div class="card"><b>Messages automatiques</b><div class="row" style="margin-top:8px">${AUTO.map(m => `<button data-m="${m.key}">${esc(m.text)}</button>`).join("")}</div></div>
+    <div class="card"><b>Course simulée</b><div class="muted">Une minute de course accélérée : départ, spotter, drapeaux, dépassements, essence, dernier tour.</div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="iSim">▶ Lancer</button><span class="muted" id="iSimS"></span></div></div>`;
+  flowBind("t");
+  const ask = id => { const k = RSIMING.answer(id, D); sayKeys(k); };
+  document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
+  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => sayKeys([b.dataset.m]));
+  $("iAsk").onclick = () => { const id = RSIMING.match($("iQ").value); if (!id) { sayKeys(["i_m_pas_compris"]); return; } ask(id); };
+  $("iQ").onkeydown = e => { if (e.key === "Enter") $("iAsk").click(); };
+  $("iSim").onclick = () => {
+    if (SIMI) { SIMI.forEach(clearTimeout); SIMI = null; $("iSim").textContent = "▶ Lancer"; $("iSimS").textContent = ""; return; }
+    const W = RSIMING.watcher(), F = Object.assign(RSIMING.demo(), { lap: 16, lapsTotal: 20, pos: 6, fuel: 9.5, sessionLeft: 400 }), steps = [];
+    const at = (s, ch, label) => steps.push([s, ch, label]);
+    W(F);
+    at(1, { spot: "left" }, "voiture à gauche"); at(4, { spot: "" }, "dégagé"); at(7, { sectorFlags: [0, 1, 0], flagYellow: true }, "jaune secteur 2");
+    at(13, { sectorFlags: [0, 0, 0], flagYellow: false }, "drapeau vert"); at(17, { pos: 5 }, "dépassement"); at(21, { lap: 17, last: 112.3, best: 112.3 }, "meilleur tour");
+    at(27, { lap: 18, fuel: 4.6 }, "essence"); at(33, { flagBlue: true }, "drapeau bleu"); at(37, { flagBlue: false, spot: "right" }, "voiture à droite");
+    at(40, { spot: "" }, "dégagé"); at(43, { lap: 19 }, "plus que 2 tours"); at(50, { lap: 20 }, "dernier tour"); at(58, { flagChecker: true }, "arrivée");
+    QT = 0; enqueue([]); $("iSim").textContent = "■ Stop";
+    SIMI = steps.map(([s, ch, label]) => setTimeout(() => { Object.assign(F, ch); $("iSimS").textContent = label;
+      W(F).sort((a, b) => b.p - a.p).forEach(m => sayKeys(m.keys)); if (s >= 58) { SIMI = null; $("iSim").textContent = "▶ Lancer"; } }, s * 1000));
+  };
+}
+/* ---------- ingenieur en course (PC) : activer, voix utilisee, ce qu'il a entendu ---------- */
+let ING_T = null, PROFS = null, FAVD = null;
+/* ---------- choisir un dash en images (comme la bibliotheque) ---------- */
+const DP_SAMPLE = { connected: true, gear: 4, rpm: 7000, maxRpm: 8000, speed: 187, throttle: 1, brake: 0, fuel: 42.6, fuelCap: 100, fuelPerLap: 3.1, fuelLaps: 13.7,
+  tc: 3, abs: 2, map: 1, bb: 52.4, lights: true, water: 91, oil: 104, tyreT: [62, 84, 92, 107], tyreP: [1.72, 1.74, 1.69, 1.7], brakeT: [450, 460, 380, 390],
+  tyreWear: [0.98, 0.98, 0.99, 0.99], lap: 7, pos: 4, cur: 41.233, last: 89.412, best: 88.903, delta: -0.214, sessionLeft: 2400 };
+const DP_CUST = {};
+function dpRsim() { return window.RSIM && window.RSIMC ? Promise.resolve() : new Promise(r => { const sc = document.createElement("script"); sc.src = "rsim.js"; sc.onload = () => { try { RSIMC.loadFonts(); } catch (e) {} r(); }; document.head.appendChild(sc); }); }
+async function dpThumb(cv, id) {
+  await dpRsim();
+  const c = cv.getContext("2d"), t = performance.now() / 1000, d = JSON.parse(JSON.stringify(DP_SAMPLE));
+  if (id === "auto") { c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = "#e10600"; c.font = "italic 900 120px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("AUTO", cv.width / 2, cv.height / 2); return; }
+  const p = (PROFS || []).find(x => x.id === id); if (!p) return;
+  try {
+    if (p.family === "custom") { const k = id.slice(7);
+      if (!DP_CUST[k]) DP_CUST[k] = await (await fetch("api/dashboard?id=" + encodeURIComponent(k))).json();
+      const dsh = DP_CUST[k]; if (dsh.w) { cv.width = dsh.w; cv.height = dsh.h; } RSIMC.draw(c, d, dsh, 0, t); }
+    else if (RSIM.FAMILIES[p.family]) { const a = RSIM.ASPECT && RSIM.ASPECT[p.family]; if (a && cv.width !== a[0]) { cv.width = a[0]; cv.height = a[1]; }
+      if (p.family === "analog") { d.maxRpm = ((p.theme || {}).tachMax || 8000) * 0.85; d.rpm = d.maxRpm * 0.8; }
+      RSIM.FAMILIES[p.family](c, d, p.theme, t); }
+  } catch (e) {}
+}
+async function dashPicker(cb) {
+  await dpRsim();
+  const m = document.createElement("div");
+  m.style.cssText = "position:fixed;inset:0;z-index:80;background:#0b0c0f;display:flex;flex-direction:column;padding:14px";
+  const L = [{ id: "auto", name: "🚗 Dash auto", cat: "Auto" }].concat((PROFS || []).filter(p => p.id !== "custom:__live" && p.cat !== "Multi-pages"));
+  const cats = ["Tous"].concat([...new Set(L.map(p => p.cat || "Autres"))]);
+  m.innerHTML = `<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><b style="font-size:18px;flex:1">Choisis le dash</b><input id="dpQ" placeholder="🔍 Chercher" style="width:200px"><button id="dpX">✕</button></div>
+    <div id="dpC" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${cats.map((c, i) => `<button data-c="${esc(c)}" class="${i ? "" : "pri"}">${esc(c)}</button>`).join("")}</div>
+    <div id="dpG" style="flex:1 1 0;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));grid-auto-rows:max-content;gap:10px;align-content:start"></div>`;
+  document.body.appendChild(m);
+  let cat = "Tous", q = "", live = [];
+  const draw = () => {
+    const l = L.filter(p => (cat === "Tous" || (p.cat || "Autres") === cat) && (!q || (p.name || "").toLowerCase().includes(q))).slice(0, 120);
+    m.querySelector("#dpG").innerHTML = l.map((p, i) => `<div data-i="${i}" style="cursor:pointer;background:#15171c;border:1px solid #333;border-radius:10px;overflow:hidden">
+      <div style="aspect-ratio:20/9;background:#000;display:flex;align-items:center;justify-content:center"><canvas width="1000" height="450" style="max-width:100%;max-height:100%;display:block"></canvas></div><div style="padding:6px 8px;font-size:13px">${esc(p.name)}</div></div>`).join("");
+    live = [...m.querySelectorAll("[data-i]")].map(el => [el.querySelector("canvas"), l[+el.dataset.i].id]);
+    m.querySelectorAll("[data-i]").forEach(el => el.onclick = () => { cb(l[+el.dataset.i].id); m.remove(); });
+  };
+  const visible = cv => { const r = cv.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  const loop = () => { if (!m.isConnected) return; live.filter(([cv]) => visible(cv)).slice(0, 30).forEach(([cv, id]) => dpThumb(cv, id)); setTimeout(loop, 700); };
+  m.querySelectorAll("#dpC [data-c]").forEach(b => b.onclick = () => { cat = b.dataset.c; m.querySelectorAll("#dpC [data-c]").forEach(x => x.classList.toggle("pri", x === b)); draw(); });
+  m.querySelector("#dpQ").oninput = e => { q = e.target.value.toLowerCase(); draw(); };
+  m.querySelector("#dpX").onclick = () => m.remove();
+  draw(); loop();
+}
+function itab(k) {                       /* ingenieur : 3 onglets (parametres generaux / overlay / macros) */
+  localStorage.setItem("rsimITab", k);
+  document.querySelectorAll("[data-itab]").forEach(b => b.classList.toggle("pri", b.dataset.itab === k));
+  document.querySelectorAll("#main [data-t]").forEach(e => e.style.display = e.dataset.t === k ? "" : "none");
+}
+async function ingLive() {
+  const c = $("ingLive"); if (!c) { clearTimeout(ING_T); return; }
+  let S = null; try { const r = await fetch("api/ing", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
+  let SUB = null; try { const r = await fetch("api/sub", { cache: "no-store" }); SUB = r.ok ? (await r.json()).cfg : null; } catch (e) {}
+  if (!$("ingLive")) return;
+  if (c.contains(document.activeElement) && (/SELECT/.test(document.activeElement.tagName) || (document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"))) { clearTimeout(ING_T); ING_T = setTimeout(ingLive, 1500); return; }   /* pas de rafraichissement pendant la saisie */
+  if (!S || S.status === "indisponible") { c.innerHTML = '<b>Ingénieur en course</b><div class="muted">Disponible quand cette page est ouverte depuis le PC (RSIM à jour).</div>'; return; }
+  const P = DATA.presets || [], T = S.tts || {}, VM = S.voiceMode || "auto";
+  const box = (n, title, body) => `<details class="ibox" ${n === 1 ? "open" : ""} style="margin-top:10px;padding:10px 12px;border:1px solid #2E333B;border-radius:12px"><summary style="font-weight:700;cursor:pointer;min-height:32px;display:flex;align-items:center;gap:8px;list-style:none">${typeof n === "number" ? `<span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:#e10600;text-align:center;line-height:22px;font-size:12px">${n}</span>` : ""}${title}<span style="margin-left:auto;color:#9AA1AB">▾</span></summary><div style="margin-top:8px">${body}</div></details>`;   /* sections repliables : une a la fois */
+  const opt = (v, ic, t, d, rec) => `<button data-vm="${v}" style="flex:1;min-width:180px;text-align:left;text-transform:none;letter-spacing:0;font-weight:400;padding:10px;border-radius:10px;border:2px solid ${VM === v ? "#e10600" : "#333"};background:${VM === v ? "#2a0f0e" : "#15171c"}">
+      <div style="font-size:18px">${ic}</div><b>${t}</b>${rec ? ' <span style="font-size:11px;background:#e10600;padding:1px 6px;border-radius:8px">conseillé</span>' : ""}<div class="muted" style="font-size:12.5px;margin-top:3px;font-weight:400">${d}</div></button>`;
+  const pv = T.pvoices || [], curP = pv.find(v => v.id === T.pvoice) || {};
+  const synthSel = `<select id="ingSyn"><optgroup label="Voix naturelles (conseillé)">${pv.map(v => `<option value="p:${v.id}" ${T.engine === "piper" && v.id === T.pvoice ? "selected" : ""}>${esc(v.name.replace(" (naturelle)", ""))}${v.ready ? "" : " — à télécharger"}</option>`).join("")}</optgroup>
+      ${(T.voices || []).some(v => /^fr/i.test(v.lang) && v.gender === "Male") ? `<optgroup label="Voix Windows (robotiques)">${(T.voices || []).filter(v => /^fr/i.test(v.lang) && v.gender === "Male").map(v => `<option value="w:${esc(v.name)}" ${T.engine !== "piper" && v.name === T.voice ? "selected" : ""}>Windows · ${esc(v.name.replace(/^Microsoft /, "").replace(/ Desktop.*$/, ""))}</option>`).join("")}</optgroup>` : ""}</select>`;
+  const needDl = T.engine === "piper" && !curP.ready;
+  const openD = [...c.querySelectorAll("details")].map(d => d.open), sy = scrollY;      /* garder ouvertes les listes deja ouvertes (rafraichissement auto) */
+  c.innerHTML = `<div class="row" style="justify-content:space-between"><div><b style="font-size:17px">🎧 Ingénieur en course</b>
+      <div class="muted">${S.on ? (S.listening ? (S.open ? "<b style='color:#2fd06b'>🎧 micro ouvert</b> · parle directement, sans le mot d'appel · « " + esc(S.wake || "ingénieur") + " pause » pour couper · " : "") + "<b style='color:#2fd06b'>● j'écoute</b> · dis « " + esc((S.wake || "ingénieur").replace(/^./, x => x.toUpperCase())) + "… » puis ta question" : esc(S.status || "prêt")) : "Désactivé"}${S.heard ? " · entendu : « " + esc(S.heard) + " »" : ""}</div>
+      <label class="muted"><input type="checkbox" id="ingAuto" ${S.auto ? "checked" : ""}> il parle tout seul (drapeaux, essence, écarts, fin de séance…)</label>
+      <div class="row" style="gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="muted">🗣 Mot pour l'appeler :</span>
+        <input type="text" id="ingWake" value="${esc(S.wake || "ingénieur")}" style="width:150px" maxlength="30"><button id="ingWakeOk">OK</button>
+        <span class="muted" style="font-size:12.5px">ex : radio, chef, box, coach — un vrai mot français, facile à reconnaître</span></div>
+      <div class="row" style="gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="muted">🔊 Volume de l'ingénieur :</span>
+        <input type="range" id="ingVol" min="20" max="300" step="10" value="${Math.round((S.volume || 1) * 100)}" style="width:200px;accent-color:#e10600">
+        <b id="ingVolV" style="min-width:52px">${Math.round((S.volume || 1) * 100)} %</b><button id="ingVolT">▶ Essayer</button></div></div>
+      <button id="ingOn" class="${S.on ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${S.on ? "● Activé" : "Activer"}</button></div>
+    ${box(1, "Quelle voix entend-on ?", `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:stretch">
+        ${opt("mine", "🎙", "Ma voix", "Uniquement tes enregistrements. Ce que tu n'as pas enregistré n'est pas dit.")}
+        ${opt("auto", "🎙 + 🗣", "Ma voix + synthèse", "Tes enregistrements, et la voix de synthèse pour tout le reste.", true)}
+        ${opt("tts", "🗣", "Synthèse seulement", "Rien à enregistrer : tout est dit par la voix de synthèse.")}</div>
+      <div style="display:grid;gap:8px;margin-top:10px">
+        ${VM !== "tts" ? `<div class="row" style="gap:8px;align-items:center"><span class="muted" style="width:150px">🎙 Mon enregistrement</span><select id="ingPid">${P.length ? P.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? "selected" : ""}>${esc(p.name)}</option>`).join("") : '<option value="">— enregistre d\'abord ta voix plus bas —</option>'}</select></div>` : ""}
+        ${T.available ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="width:150px">🗣 Voix de synthèse</span>${synthSel}
+          ${needDl ? `<button id="ingPI" class="pri" ${T.install && T.install.busy ? "disabled" : ""}>⬇ Télécharger cette voix (≈ 90 Mo, une fois)</button>` : ""}
+          ${VM === "mine" ? '<span class="muted" style="font-size:12.5px">(sert seulement au briefing)</span>' : ""}</div>
+        ${T.install && T.install.msg ? `<div class="muted">${esc(T.install.msg)}${T.install.busy ? " " + (T.install.pct || 0) + " %" : ""}</div>` : ""}
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="muted" style="width:150px">Vitesse</span><span class="muted">lente</span><input type="range" id="ingTR" min="-5" max="5" step="1" value="${esc(T.rate || 0)}" style="width:140px"><span class="muted">rapide</span>
+          <label class="muted" style="margin-left:14px"><input type="checkbox" id="ingRadio" ${T.radio ? "checked" : ""}> 📻 son « radio de stand »</label></div>` : `<div class="muted">Voix de synthèse : disponible quand la page est ouverte dans RSIM sur le PC.</div>`}
+        ${T.err ? `<div class="muted" style="color:#e0a030">${esc(T.err)}</div>` : ""}</div>`)}
+    ${box(2, "Briefing en début de séance", `<label><input type="checkbox" id="ingBrief" ${S.brief !== false ? "checked" : ""}> Il annonce la séance au départ <span class="muted">(${S.session ? "séance détectée : <b>" + esc(S.session) + "</b>" : "essais, qualif, course, hotlap, contre-la-montre, trackday, spéciale"})</span></label>
+      ${S.brief !== false ? `<div class="row" style="flex-wrap:wrap;gap:4px 12px;margin-top:6px"><span class="muted">Ce qu'il dit :</span>${Object.entries(S.briefLabels || {}).map(([k, l]) => `<label class="muted"><input type="checkbox" data-bi="${k}" ${(S.briefItems || {})[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}
+      ${S.briefText ? `<div class="muted" style="margin-top:6px">Dernier briefing : « ${esc(S.briefText)} »</div>` : ""}`)}
+    ${box("📺", "Changer d'écran à la voix", `<div class="muted" style="font-size:13px">Dis « ${esc(S.wake || "ingénieur")} » puis : <b>page un… six</b>, <b>page suivante</b>, <b>dash auto</b>, <b>dash delta</b>, <b>dash voiture</b>, <b>dash classement</b>, <b>dash circuit</b>, <b>dash radar</b> (marche aussi avec « écran »).</div>
+      <div style="margin-top:8px"><b style="font-size:13.5px">Mes dashs à appeler</b> <span class="muted" style="font-size:12.5px">— « ${esc(S.wake || "ingénieur")}… dash <i>nom</i> » met ce dash en page 1</span></div>
+      <div id="dashFav" style="display:grid;gap:6px;margin-top:6px"></div>
+      <div class="row" style="gap:6px;margin-top:6px"><button id="dfAdd" class="pri">＋ Ajouter un dash (choisir dans la galerie)</button><button id="dfSave">✓ Enregistrer la liste</button></div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px">Nom = des mots français simples (ex : « dirt rally », « karting », « gt trois », « rallye »).</div>`)}
+    ${box(3, "🔊 Essayer", `<div class="row" style="gap:8px;flex-wrap:wrap">
+        <button id="tSay" class="pri">▶ Entendre un message de course</button>
+        <button id="tBrief">▶ Entendre le briefing</button>
+        ${SUB && SUB.on ? `<button id="tSub">▶ Montrer un message dans l'overlay</button>` : ""}</div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px">Avec les réglages ci-dessus, exactement comme en piste.</div>
+      <div class="row" style="margin-top:8px"><input type="text" id="ingQ" placeholder="Pose-lui une question, ex : combien de tours il reste" style="flex:1"><button id="ingAsk">▶ Lui demander</button></div>
+      <details style="margin-top:6px"><summary class="muted">💬 Tout ce que tu peux lui dire, par catégorie</summary>${phraseGuide(S)}</details>`)}
+    ${box(4, "🎤 Micro", `<select id="ingMic"><option value="">Automatique (évite le micro mains libres Bluetooth)</option>${(S.mics || []).map(m => `<option value="${esc(m)}" ${m === S.mic ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
+      <div class="muted" style="margin-top:6px;font-size:12.5px">${S.micUsed ? "Micro utilisé : " + esc(S.micUsed) + ". " : ""}Évite le micro du casque Bluetooth : Windows couperait le son du jeu.</div>`)}`;
+  const ovs = $("ingOvSub");
+  if (ovs && !ovs.contains(document.activeElement)) ovs.innerHTML = SUB ? `<div style="padding:10px 12px;border:1px solid #2E333B;border-radius:12px"><b>📻 Radio ingénieur (sous-titres à l'écran)</b><div style="margin-top:8px"><label><input type="checkbox" id="subOn" ${SUB.on ? "checked" : ""}> Afficher ce que dit l'ingénieur par-dessus le jeu, avec les données utiles</label>
+      ${SUB.on ? `<div class="row" style="flex-wrap:wrap;gap:6px 12px;margin-top:6px;align-items:center">
+        <label class="muted">Position <select id="subPos">${[["topleft", "Haut gauche"], ["bottom", "En bas"], ["top", "En haut"], ["topright", "Haut droite"], ["left", "Gauche"], ["right", "Droite"], ["custom", "Où je l'ai mis"]].map(([v, l]) => `<option value="${v}" ${SUB.pos === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="muted">Format <select id="subSz"><option value="compact" ${SUB.size !== "large" ? "selected" : ""}>Compact</option><option value="large" ${SUB.size === "large" ? "selected" : ""}>Large</option></select></label>
+        <label class="muted">Taille <select id="subSc">${[0.7, 0.85, 1, 1.2, 1.5].map(v => `<option value="${v}" ${Math.abs((SUB.scale || 1) - v) < 0.01 ? "selected" : ""}>${Math.round(v * 100)} %</option>`).join("")}</select></label>
+        <label class="muted"><input type="checkbox" id="subA" ${SUB.always ? "checked" : ""}> toujours affiché</label>
+        <label class="muted">Reste affiché <select id="subH">${[2, 4, 6, 10].map(v => `<option value="${v}" ${(SUB.hold || 4) === v ? "selected" : ""}>${v} s</option>`).join("")}</select></label>
+        <label class="muted"><input type="checkbox" id="subD" ${SUB.data !== false ? "checked" : ""}> données</label>
+        <button id="subL">${SUB.locked !== false ? "🔓 Le déplacer à la souris" : "🔒 Le verrouiller ici"}</button></div>` : ""}
+      ${SUB.app === false ? '<div class="muted" style="color:#e0a030">S\'affiche avec l\'appli RSIM du PC (RSIM.exe).</div>' : ""}</div></div>` : "";
+  c._quiet = Date.now() + 400;            /* rafraichissement auto : etat EXACT d'avant (ouvert / ferme), sans declencher le « une a la fois » */
+  if (openD.length) c.querySelectorAll("details").forEach((d, k) => { if (k < openD.length) d.open = !!openD[k]; }); if (openD.some(Boolean)) scrollTo(0, sy);
+  if (location.hash === "#phrases" && !window._phr) { window._phr = 1; const d = [...c.querySelectorAll("details")].find(x => /Tout ce que/.test((x.querySelector("summary") || {}).textContent || ""));   /* lien « Toutes les phrases » de l'accueil */
+    if (d) { for (let x = d; x; x = x.parentElement && x.parentElement.closest("details")) x.open = true; setTimeout(() => d.scrollIntoView({ block: "start" }), 50); } }
+  c.querySelectorAll("details.ibox").forEach(d => d.ontoggle = () => { if (Date.now() < (c._quiet || 0)) return; if (d.open) c.querySelectorAll("details.ibox").forEach(o => { if (o !== d) o.open = false; }); });
+  const save = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
+  const ping = b => fetch("api/ing", { method: "POST", body: JSON.stringify(b) }).then(() => setTimeout(ingLive, 500));
+  $("ingOn").onclick = () => save({ on: !S.on, pid: $("ingPid") ? $("ingPid").value : S.pid });
+  if ($("ingPid")) $("ingPid").onchange = () => save({ pid: $("ingPid").value });
+  $("ingAuto").onchange = () => save({ auto: $("ingAuto").checked });
+  $("ingVol").oninput = e => { $("ingVolV").textContent = e.target.value + " %"; };
+  $("ingVol").onchange = e => fetch("api/ing", { method: "POST", body: JSON.stringify({ volume: e.target.value / 100 }) });
+  $("ingVolT").onclick = () => fetch("api/ing", { method: "POST", body: JSON.stringify({ volume: $("ingVol").value / 100, sample: true }) });
+  $("ingWakeOk").onclick = () => { const w = $("ingWake").value.trim(); if (w) save({ wake: w }); };
+  $("ingWake").onkeydown = e => { if (e.key === "Enter") $("ingWakeOk").click(); };
+  c.querySelectorAll("[data-vm]").forEach(b => b.onclick = () => save({ voice: b.dataset.vm }));
+  if ($("ingSyn")) $("ingSyn").onchange = () => { const v = $("ingSyn").value; save(v[0] === "p" ? { engine: "piper", piper: v.slice(2) } : { engine: "windows", ttsVoice: v.slice(2) }); };
+  if ($("ingTR")) { $("ingTR").onchange = () => save({ ttsRate: +$("ingTR").value }); $("ingRadio").onchange = () => save({ radio: $("ingRadio").checked }); }
+  if ($("ingPI")) $("ingPI").onclick = () => save({ install: 1, piper: T.pvoice });
+  $("ingBrief").onchange = () => save({ brief: $("ingBrief").checked });
+  c.querySelectorAll("[data-bi]").forEach(i => i.onchange = () => { const o = {}; c.querySelectorAll("[data-bi]").forEach(x => o[x.dataset.bi] = x.checked); save({ briefItems: o }); });
+  $("ingMic").onchange = () => save({ mic: $("ingMic").value });
+  $("tSay").onclick = () => ping({ sample: 1 });
+  $("tBrief").onclick = () => ping({ briefTest: 1 });
+  if ($("tSub")) $("tSub").onclick = () => ping({ subTest: 1 });
+  const sub = b => fetch("api/sub", { method: "POST", body: JSON.stringify(b) }).then(() => ingLive());
+  if ($("subOn")) $("subOn").onchange = () => sub({ on: $("subOn").checked });
+  if ($("subPos")) { $("subPos").onchange = () => sub({ pos: $("subPos").value }); $("subSc").onchange = () => sub({ scale: +$("subSc").value });
+    $("subH").onchange = () => sub({ hold: +$("subH").value }); $("subSz").onchange = () => sub({ size: $("subSz").value }); $("subD").onchange = () => sub({ data: $("subD").checked }); $("subA").onchange = () => sub({ always: $("subA").checked }); $("subL").onclick = () => sub({ locked: SUB.locked === false }); }
+  /* liste des dashs appelables a la voix */
+  if (FAVD === null) FAVD = (S.dashes || []).map(x => Object.assign({}, x));     /* brouillon garde entre les rafraichissements */
+  const FAV = FAVD;
+  const favDraw = async () => {
+    if (!PROFS) { try { PROFS = (await (await fetch("cars.json", { cache: "no-store" })).json()).profiles || []; } catch (e) { PROFS = []; } }
+    const opts = sel => '<option value="auto"' + (sel === "auto" ? " selected" : "") + '>🚗 Dash auto</option>' + PROFS.filter(p => p.id !== "custom:__live").map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+    $("dashFav").innerHTML = FAV.length ? FAV.map((f, i) => `<div class="row" style="gap:6px"><input type="text" data-fs="${i}" value="${esc(f.say)}" placeholder="nom dit" style="width:150px">
+      <button data-fi="${i}" style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;text-transform:none;letter-spacing:0;font-weight:600">
+        <span style="width:96px;aspect-ratio:20/9;background:#000;border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center"><canvas data-ft="${i}" width="1000" height="450" style="max-width:100%;max-height:100%"></canvas></span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.id === "auto" ? "🚗 Dash auto" : (PROFS.find(p => p.id === f.id) || {}).name || f.id)}</span><span class="muted" style="margin-left:auto">▾ changer</span></button>
+      <button data-fx="${i}">✕</button></div>`).join("") : '<div class="muted">Aucun pour l\'instant.</div>';
+    $("dashFav").querySelectorAll("[data-fs]").forEach(i => i.oninput = () => FAV[+i.dataset.fs].say = i.value);
+    $("dashFav").querySelectorAll("[data-fi]").forEach(b => b.onclick = () => dashPicker(id => { FAV[+b.dataset.fi].id = id; favDraw(); }));
+    $("dashFav").querySelectorAll("[data-ft]").forEach(cv => { const f = FAV[+cv.dataset.ft]; dpThumb(cv, f.id); });
+    $("dashFav").querySelectorAll("[data-fx]").forEach(b => b.onclick = () => { FAV.splice(+b.dataset.fx, 1); favDraw(); });
+  };
+  favDraw();
+  $("dfAdd").onclick = () => dashPicker(id => { FAV.push({ say: "", id }); favDraw().then(() => { const i = $("dashFav").querySelector(`[data-fs="${FAV.length - 1}"]`); if (i) i.focus(); }); });   /* galerie des dashs tout de suite */
+  $("dfSave").onclick = () => { const l = FAV.filter(f => f.say.trim()); FAVD = null; save({ dashes: l }); };
+  $("ingAsk").onclick = () => fetch("api/ing/ask", { method: "POST", body: JSON.stringify({ text: $("ingQ").value }) });
+  clearTimeout(ING_T); ING_T = setTimeout(ingLive, S.on || (S.tts && S.tts.install && S.tts.install.busy) ? 1500 : 5000);
+}
+/* ---------- macros clavier vocales (PC) : activer, touches, phrases, test ---------- */
+let MAC_T = null;
+const MAC_GROUPS = { capture: "🎥 Capture vidéo / photo", aides: "Aides à la conduite", electronique: "Électronique", cameras: "Visibilité / caméras", stands: "Stands", perso: "Perso" };
+const macPost = (url, b) => fetch(url, { method: "POST", body: JSON.stringify(b) }).then(r => r.json()).catch(() => ({}));
+const macKey = k => (k && typeof k === "object") ? JSON.stringify(k) : (k || "");
+let MF_ID = null, MF_NOTE = "", MAC_CAP = null;           /* macro perso en cours de modification / message / capture de touche en cours */
+const MAC_KEYS = { Escape: "ESC", Enter: "ENTER", Space: "SPACE", Tab: "TAB", Backspace: "BACKSPACE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT",
+  Insert: "INSERT", Delete: "DELETE", Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", CapsLock: "CAPS", Minus: "MINUS", Equal: "EQUALS", BracketLeft: "LBRACKET",
+  BracketRight: "RBRACKET", Semicolon: "SEMICOLON", Quote: "APOS", Backquote: "GRAVE", Backslash: "BACKSLASH", Comma: "COMMA", Period: "PERIOD", Slash: "SLASH", IntlBackslash: "OEM102",
+  NumpadAdd: "NUMPLUS", NumpadSubtract: "NUMMINUS", NumpadMultiply: "NUMSTAR", NumpadDecimal: "NUMDOT", NumpadDivide: "NUMSLASH", NumpadEnter: "NUMENTER", NumLock: "NUMLOCK",
+  ControlLeft: "LCTRL", ControlRight: "RCTRL", ShiftLeft: "LSHIFT", ShiftRight: "RSHIFT", AltLeft: "LALT", AltRight: "RALT" };
+const MAC_MODS = ["LCTRL", "RCTRL", "LSHIFT", "RSHIFT", "LALT", "RALT"];
+function macKeyName(e) {                                   /* touche pressee -> nom de touche RSIM (lettres = VK_X : la touche marquee X sur ton clavier) */
+  const c = e.code;
+  if (MAC_KEYS[c]) return MAC_KEYS[c];
+  if (/^Numpad\d$/.test(c)) return "NUM" + c[6];
+  if (/^Digit\d$/.test(c)) return c[5];
+  if (/^F\d{1,2}$/.test(c)) return c;
+  if (/^Key[A-Z]$/.test(c)) return "VK_" + (/^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : c[3]);
+  return null;
+}
+function macCapture(btn, input) {                          /* clic = ecoute la prochaine touche (avec Ctrl / Maj / Alt si tenus) ; re-clic = annule */
+  if (MAC_CAP) return MAC_CAP();
+  let other = false; btn.textContent = "Appuie sur la touche… (clic = annuler)";
+  const done = v => { if (v) input.value = v; removeEventListener("keydown", dn, true); removeEventListener("keyup", up, true); btn.textContent = "⌨ Capturer"; MAC_CAP = null; };
+  const dn = e => { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const n = macKeyName(e); if (!n || MAC_MODS.includes(n)) return;
+    other = true; done([e.ctrlKey && "LCTRL", e.shiftKey && "LSHIFT", e.altKey && "LALT"].filter(Boolean).concat(n).join("+")); };
+  const up = e => { e.preventDefault(); const n = macKeyName(e); if (!other && MAC_MODS.includes(n)) done(n); };
+  addEventListener("keydown", dn, true); addEventListener("keyup", up, true); MAC_CAP = () => done(null);
+}
+const macParse = v => { v = String(v || "").trim(); if (v[0] === "{") { try { return JSON.parse(v); } catch (e) { return null; } } return v; };
+/* ---------- clavier visuel (AZERTY) : touches prises / libres / doublons + choix d'une touche ou d'une combinaison ---------- */
+const KB_MAIN = [
+  [["Échap", "ESC"], [0.6], ["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], [0.4], ["F5", "F5"], ["F6", "F6"], ["F7", "F7"], ["F8", "F8"], [0.4], ["F9", "F9"], ["F10", "F10"], ["F11", "F11"], ["F12", "F12"]],
+  [["²", "GRAVE"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["0", "0"], [")", "MINUS"], ["=", "EQUALS"], ["⌫", "BACKSPACE", 2]],
+  [["⇥", "TAB", 1.5], ..."AZERTYUIOP".split("").map(c => [c, "VK_" + c]), ["^", "LBRACKET"], ["$", "RBRACKET"], ["Entrée", "ENTER", 1.5]],
+  [["Verr.Maj", "CAPS", 1.75], ..."QSDFGHJKLM".split("").map(c => [c, "VK_" + c]), ["ù", "APOS"], ["*", "BACKSLASH"], ["", "", 1.25, 1]],
+  [["⇧ Maj", "LSHIFT", 1.25], ["<", "OEM102"], ..."WXCVBN".split("").map(c => [c, "VK_" + c]), [",", "M"], [";", "COMMA"], [":", "PERIOD"], ["!", "SLASH"], ["⇧ Maj", "RSHIFT", 2.75]],
+  [["Ctrl", "LCTRL", 1.5], ["Alt", "LALT", 1.25], ["Espace", "SPACE", 7], ["AltGr", "RALT", 1.25], ["Ctrl", "RCTRL", 1.5]]];
+const KB_NAV = [[["Impr", "PRTSC"], ["Arrêt défil", "SCROLL"], ["Pause", "PAUSE"]], [["Inser", "INSERT"], ["Début", "HOME"], ["Pg↑", "PGUP"]], [["Suppr", "DELETE"], ["Fin", "END"], ["Pg↓", "PGDN"]],
+  [["", "", 1, 1]], [["", "", 1, 1], ["↑", "UP"], ["", "", 1, 1]], [["←", "LEFT"], ["↓", "DOWN"], ["→", "RIGHT"]]];
+const KB_NUM = [[["Verr Num", "NUMLOCK"], ["/", "NUMSLASH"], ["*", "NUMSTAR"], ["−", "NUMMINUS"]], [["7", "NUM7"], ["8", "NUM8"], ["9", "NUM9"], ["+", "NUMPLUS"]],
+  [["4", "NUM4"], ["5", "NUM5"], ["6", "NUM6"], ["", "", 1, 1]], [["1", "NUM1"], ["2", "NUM2"], ["3", "NUM3"], ["Entrée", "NUMENTER"]], [["0", "NUM0", 2], [".", "NUMDOT"], ["", "", 1, 1]]];
+const KB_LABEL = {}; [KB_MAIN, KB_NAV, KB_NUM].forEach(B => B.forEach(r => r.forEach(k => { if (k[1]) KB_LABEL[k[1]] = k[0]; })));
+Object.assign(KB_LABEL, { DOWN: "↓", UP: "↑", LEFT: "←", RIGHT: "→" });
+const kbNorm = c => String(c || "").toUpperCase().replace(/\s+/g, "").split("+").filter(Boolean).join("+");
+const kbNice = c => kbNorm(c).split("+").map(k => KB_LABEL[k] || k.replace(/^VK_/, "")).join(" + ");
+function kbUsage(list) {                                   /* combo -> [{id, label, game}] ; touche seule -> combos qui l'utilisent */
+  const combos = {}, keys = {};
+  (list || []).forEach(m => ["key", "starter"].forEach(f => { const v = m[f]; if (!v) return;
+    const add = (c, g) => { c = kbNorm(c); if (!c) return; (combos[c] = combos[c] || []).push({ id: m.id, label: m.label + (f === "starter" ? " (starter)" : ""), game: g, start: m.kind === "start" && f === "key" });   /* démarrage = même touche qu'Ignition : voulu */
+      c.split("+").forEach(k => (keys[k] = keys[k] || new Set()).add(c)); };
+    if (typeof v === "object") Object.entries(v).forEach(([g, c]) => add(c, g === "*" ? "" : g)); else add(v, ""); }));
+  const dup = {}; Object.entries(combos).forEach(([c, u]) => { const ids = new Set(u.filter(x => !x.start).map(x => x.id + "|" + x.game)); if (ids.size > 1) dup[c] = u; });
+  return { combos, keys, dup };
+}
+function kbHtml(U, sel) {
+  const key = k => { if (k.length === 1) return `<span style="width:${k[0] * 38}px"></span>`;
+    const [lab, name, w = 1, sp] = k; if (sp || !name) return `<span class="k sp" style="--w:${w}"></span>`;
+    const used = U.keys[name] ? [...U.keys[name]] : [], solo = U.combos[name], dup = used.some(c => U.dup[c]);
+    const cls = sel && sel.includes(name) ? "sel" : dup ? "dup" : solo ? "use" : used.length ? "cmb" : "";
+    const tip = used.map(c => kbNice(c) + " → " + U.combos[c].map(x => x.label + (x.game ? " (" + x.game + ")" : "")).join(", ")).join("\n") || "Libre";
+    return `<span class="k ${cls}" style="--w:${w}" data-kn="${esc(name)}" title="${esc(tip)}">${esc(lab)}</span>`; };
+  const blk = B => `<div class="blk">${B.map(r => `<div class="r">${r.map(key).join("")}</div>`).join("")}</div>`;
+  return `<div class="kb">${blk(KB_MAIN)}${blk(KB_NAV)}${blk(KB_NUM)}</div>
+    <div class="kbleg"><span><i style="background:#1b1b1b"></i>libre</span><span><i style="background:#3a2a10;border-color:#ffb000"></i>prise</span>
+    <span><i style="box-shadow:inset 0 -4px 0 #ffb000"></i>dans une combinaison</span><span><i style="background:#3a1010;border-color:#e10600"></i>doublon</span>
+    ${sel ? `<span><i style="background:#0f3a20;border-color:#2fd06b"></i>ton choix</span>` : ""}<span>· survole une touche pour voir à quoi elle sert</span></div>`;
+}
+function kbPicker(title, current, U, selfId, onOk) {       /* fenetre de choix : clic sur les touches (combinaison possible) ou capture au clavier */
+  let sel = kbNorm(current) ? kbNorm(current).split("+") : [], cap = null, fresh = true;
+  const order = a => a.filter(k => MAC_MODS.includes(k)).concat(a.filter(k => !MAC_MODS.includes(k)));
+  const box = document.createElement("div"); box.id = "kbPick"; document.body.appendChild(box);
+  const close = () => { if (cap) cap(); box.remove(); };
+  const draw = () => {
+    const c = sel.join("+"), who = (U.combos[c] || []).filter(x => x.id !== selfId);
+    box.innerHTML = `<div><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:17px">⌨ Touche pour « ${esc(title)} »</b><button id="kpX">✕</button></div>
+      <div class="muted" style="margin:4px 0 8px">Touche les touches du clavier ci-dessous (plusieurs = combinaison, ex. Ctrl + F5), ou « Capturer » puis appuie dessus (garde Ctrl / Maj / Alt enfoncés pour une combinaison).</div>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><div class="chips2">${sel.length ? sel.map(k => `<b>${esc(KB_LABEL[k] || k.replace(/^VK_/, ""))}</b>`).join("<span>+</span>") : "<span class='muted'>aucune touche</span>"}</div>
+        <button id="kpCap">${cap ? "Appuie… (clic = annuler)" : "⌨ Capturer au clavier"}</button><button id="kpClr">Effacer</button></div>
+      <div style="margin:8px 0;font-weight:700;${who.length ? "color:#ff8a80" : sel.length ? "color:#2fd06b" : ""}">${who.length ? "⚠ Déjà utilisée par : " + esc(who.map(x => x.label + (x.game ? " (" + x.game + ")" : "")).join(", ")) : sel.length ? "✔ Libre" : ""}</div>
+      ${kbHtml(U, sel)}
+      <div class="row" style="gap:8px;margin-top:12px"><button class="pri" id="kpOk" ${sel.length ? "" : "disabled"}>Valider ${esc(kbNice(c))}</button><button id="kpNo">Annuler</button></div></div>`;
+    box.querySelectorAll("[data-kn]").forEach(k => k.onclick = () => { const n = k.dataset.kn;
+      if (fresh && !MAC_MODS.includes(n)) sel = sel.filter(x => MAC_MODS.includes(x));          /* 1re touche cliquee : remplace l'ancienne (Ctrl/Maj/Alt gardes) */
+      fresh = false; sel = order(sel.includes(n) ? sel.filter(x => x !== n) : sel.concat(n)).slice(-3); draw(); });
+    box.querySelector("#kpX").onclick = box.querySelector("#kpNo").onclick = close;
+    box.querySelector("#kpClr").onclick = () => { sel = []; draw(); };
+    box.querySelector("#kpOk").onclick = () => { const v = sel.join("+"); close(); onOk(v); };
+    box.querySelector("#kpCap").onclick = () => {
+      if (cap) { cap(); draw(); return; }
+      const held = new Set(), got = [];
+      const dn = e => { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; const n = macKeyName(e); if (!n) return; held.add(n); if (!got.includes(n)) got.push(n); };
+      const up = e => { e.preventDefault(); e.stopPropagation(); held.delete(macKeyName(e)); if (!held.size && got.length) {          /* tout relache : la combinaison est prise */
+        const mods = got.filter(k => MAC_MODS.includes(k)), oth = got.filter(k => !MAC_MODS.includes(k)); sel = mods.concat(oth).slice(0, 3); cap(); draw(); } };
+      addEventListener("keydown", dn, true); addEventListener("keyup", up, true);
+      cap = () => { removeEventListener("keydown", dn, true); removeEventListener("keyup", up, true); cap = null; };
+      draw(); };
+  };
+  draw();
+}
+function macStatus(S) {
+  const L = S.last || {};
+  return (S.cfg && S.cfg.enabled ? "" : "<b style='color:#e0a030'>Désactivées</b> · ")
+    + (L.msg ? (L.ok ? "<span style='color:#2fd06b'>✔</span> " : "<span style='color:#e05050'>✖</span> ") + esc(L.msg) : "<span class='muted'>aucune macro lancée pour l'instant</span>")
+    + (L.heard ? " <span class='muted'>· entendu : « " + esc(L.heard) + " »</span>" : "")
+    + (S.busy ? " <span class='muted'>· en cours…</span>" : "");
+}
+/* switch « Tous les jeux / Assetto Corsa » : AC = phrases RSIM + toutes les touches de ton controls.ini */
+let MAC_VIEW = localStorage.getItem("rsimMacView") || "all";
+const macSw = () => `<div class="row" style="gap:6px;margin-bottom:10px"><button data-mview="all" class="${MAC_VIEW === "all" ? "pri" : ""}">Tous les jeux</button><button data-mview="ac" class="${MAC_VIEW === "ac" ? "pri" : ""}">Assetto Corsa</button></div>`;
+function macSwBind(c) { c.querySelectorAll("button[data-mview]").forEach(b => b.onclick = () => { MAC_VIEW = b.dataset.mview; localStorage.setItem("rsimMacView", MAC_VIEW); clearTimeout(MAC_T); macLive(true); }); }
+async function macAC(c) {
+  let R = null; try { const r = await fetch("api/ac/keys", { cache: "no-store" }); R = r.ok ? await r.json() : null; } catch (e) {}
+  if (!$("ingMacros")) return;
+  if (!R || R.error) { c.innerHTML = macSw() + "<b>⌨️ Assetto Corsa</b><div class='muted'>Indisponible : ouvre cette page depuis le PC (RSIM à jour).</div>"; macSwBind(c); return; }
+  const V = (R.voice && R.voice.items) || [], A = (R.all && R.all.items) || [];
+  const cats = {}; V.forEach(x => (cats[x.cat] = cats[x.cat] || []).push(x));
+  const st = x => x.state === "ok" ? "<span style='color:#2fd06b'>●</span>" : x.state === "libre" ? "<span style='color:#ffb020' title='pas de touche : bouton « Assigner les touches » dans Assetto Corsa'>●</span>" : "<span class='muted' title='commande absente de ton controls.ini'>○</span>";
+  c.innerHTML = macSw() + `<b>⌨️ Assetto Corsa : commandes vocales</b><div class="muted" style="margin:4px 0 8px">Touches lues dans ton controls.ini (Content Manager). Les touches manquantes s'assignent dans l'espace Assetto Corsa › Touches &amp; voix.${R.running ? "" : " · « Tester » marche jeu lancé."}</div>`
+    + Object.entries(cats).map(([k, L]) => `<div style="margin-top:10px"><b class="muted">${esc(k)}</b>${L.map(x => `<div class="row" style="gap:8px;padding:4px 0;border-bottom:1px solid #222">${st(x)}<span style="flex:1">${esc(x.label)}<br><span class="muted">« ${esc(x.says)} »${x.alt && x.alt.length ? " · « " + esc(x.alt[0]) + " »" : ""}</span></span><code>${esc(x.key || "—")}</code>${x.state === "ok" && !String(x.id).startsWith("neck_") ? `<button data-actest="${esc(x.id)}">Tester</button>` : ""}</div>`).join("")}</div>`).join("")
+    + `<div style="margin-top:16px"><b>Toutes les touches de ton controls.ini</b> <span class="muted">(${A.length})</span>${A.map(x => `<div class="row" style="gap:8px;padding:3px 0;border-bottom:1px solid #222"><span style="flex:1">${esc(x.label)} <span class="muted" style="font-size:12px">${esc(x.sec)}</span>${x.voice ? " <span style='color:#2fd06b;font-size:12px'>🎤 voix</span>" : ""}</span><code>${esc(x.key)}</code></div>`).join("")}</div>`;
+  macSwBind(c);
+  c.querySelectorAll("button[data-actest]").forEach(b => b.onclick = () => { const t0 = b.textContent; let n = 3; b.disabled = true; const iv = setInterval(() => { n--; b.textContent = n > 0 ? n + "…" : t0; if (n <= 0) { clearInterval(iv); b.disabled = false; macPost("api/ac", { do: "test", id: b.dataset.actest }); } }, 1000); b.textContent = "3…"; });
+}
+async function macLive(rebuild) {
+  const c = $("ingMacros"); if (!c) { clearTimeout(MAC_T); return; }
+  if (MAC_VIEW === "ac") { clearTimeout(MAC_T); if (rebuild) macAC(c); return; }
+  let S = null; try { const r = await fetch("api/macros", { cache: "no-store" }); S = r.ok ? await r.json() : null; } catch (e) {}
+  if (!$("ingMacros")) return;
+  if (!S || !S.macros || !S.macros.length) { c.innerHTML = macSw() + "<b>⌨️ Macros clavier vocales</b><div class='muted'>Indisponible : mets RSIM à jour (macros.py absent) et ouvre cette page depuis le PC.</div>"; macSwBind(c); MAC_T = setTimeout(() => macLive(true), 5000); return; }
+  const st = $("macSt");
+  if (!rebuild && st) { st.innerHTML = macStatus(S); clearTimeout(MAC_T); MAC_T = setTimeout(() => macLive(false), 2000); return; }
+  const cfg = S.cfg || {}, inp = "style='width:110px;padding:4px 6px'";
+  if (MAC_CAP) MAC_CAP();
+  const groups = {}; S.macros.forEach(m => (groups[m.group || "perso"] = groups[m.group || "perso"] || []).push(m));
+  const U = kbUsage(S.macros); U.dupIds = new Set(Object.values(U.dup).flat().map(x => x.id));
+  const rows = g => (groups[g] || []).map(m => `<div class="row" style="gap:8px;margin:4px 0;align-items:center;flex-wrap:wrap">
+      <div style="min-width:150px"><b>${esc(m.label)}</b><div class="muted" style="font-size:12px">« ${esc((m.says || []).slice(0, 2).join(" » · « "))} »${m.multi ? " + nombre" : ""}</div></div>
+      ${["level", "calib", "ffb_calib", "ffb_level"].includes(m.kind) ? `<span class="muted" style="width:170px">${m.kind.startsWith("ffb") ? "utilise les touches FFB + / −" : "utilise les touches " + esc(String(m.axis || m.id).replace(/_.*/, "").toUpperCase()) + " + / −"}</span>` : `<input type="text" data-mid="${esc(m.id)}" data-f="key" value="${esc(macKey(m.key))}" placeholder="touche" ${inp} title="Touche réglée dans le jeu (ex : NUM9, F5, VK_I) ou {&quot;RaceRoom&quot;:&quot;NUM9&quot;,&quot;*&quot;:&quot;F9&quot;}" ${U.dupIds.has(m.id) ? "style='width:110px;padding:4px 6px;outline:2px solid #e10600'" : ""}>
+      ${typeof m.key === "object" && m.key ? "" : `<button data-kp="${esc(m.id)}" data-f="key" title="Choisir sur le clavier (touches libres / prises, combinaisons)">⌨</button>`}`}
+      ${m.kind === "start" ? `<input type="text" data-mid="${esc(m.id)}" data-f="starter" value="${esc(macKey(m.starter))}" placeholder="starter" ${inp} title="Touche Starter (maintenue jusqu'au RPM)"><button data-kp="${esc(m.id)}" data-f="starter" title="Choisir sur le clavier">⌨</button>` : ""}
+      ${m.kind === "hold" ? `<input type="number" step="0.1" min="0.2" max="10" data-mid="${esc(m.id)}" data-f="s" value="${esc(m.s == null ? 1.5 : m.s)}" style="width:64px;padding:4px 6px" title="Durée du maintien (secondes)"><span class="muted">s</span>` : ""}
+      ${m.multi ? `<input type="number" min="1" max="${esc(cfg.maxCount || 10)}" value="1" id="mc_${esc(m.id)}" style="width:54px;padding:4px 6px" title="Nombre d'appuis pour le test">` : ""}
+      <button data-test="${esc(m.id)}" title="Envoie la touche à la fenêtre active 3 s après le clic : mets le jeu au premier plan">▶ Tester</button>
+      ${m.custom ? `<button data-edit="${esc(m.id)}" title="Modifier cette macro">✏️</button><button data-del="${esc(m.id)}" title="Supprimer cette macro">🗑</button>` : ""}</div>`).join("");
+  c.innerHTML = macSw() + `<div class="row" style="justify-content:space-between"><div><b>⌨️ Macros clavier vocales</b>
+      <div class="muted">Dis par exemple « TC plus deux », « ABS moins », « démarrage », « regard gauche », « limiteur pit ». Mets les <b>mêmes touches que dans les réglages de commandes du jeu</b>.</div></div>
+      <button id="macOn" class="${cfg.enabled ? "pri" : ""}" style="font-size:16px;padding:12px 16px">${cfg.enabled ? "● Activées" : "Activer"}</button></div>
+    <div class="row" style="margin-top:6px;gap:14px;flex-wrap:wrap">
+      <label class="muted"><input type="checkbox" id="macWake" ${cfg.needWake ? "checked" : ""}> dire « Ingénieur » avant chaque ordre</label>
+      <label class="muted"><input type="checkbox" id="macGame" ${cfg.requireGame ? "checked" : ""}> seulement si un jeu tourne</label></div>
+    <div id="macSt" style="margin-top:6px">${macStatus(S)}</div>
+    <details style="margin-top:10px" ${Object.keys(U.dup).length ? "open" : ""}><summary><b>🗺 Plan du clavier</b> <span class="muted">· ${Object.keys(U.combos).length} touche(s) prise(s)${Object.keys(U.dup).length ? ` · <span style="color:#ff8a80">${Object.keys(U.dup).length} doublon(s)</span>` : " · aucun doublon"}</span></summary>
+      ${Object.keys(U.dup).length ? `<div style="margin:6px 0;color:#ff8a80">${Object.entries(U.dup).map(([c, u]) => "⚠ <b>" + esc(kbNice(c)) + "</b> : " + esc(u.map(x => x.label + (x.game ? " (" + x.game + ")" : "")).join(" / "))).join("<br>")}</div>` : ""}
+      <div style="overflow-x:auto;margin-top:6px">${kbHtml(U)}</div></details>
+    ${Object.keys(MAC_GROUPS).filter(g => (groups[g] || []).length).map(g => `<div style="margin-top:10px"><b>${MAC_GROUPS[g]}</b>${rows(g)}</div>`).join("")}
+    <div id="macForm" style="margin-top:14px;padding:10px;border:1px solid #333;border-radius:8px">
+      <b id="mfT">➕ Créer ma macro</b>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+        <input type="text" id="mfLabel" placeholder="Nom (ex : Klaxon)" style="width:170px">
+        <input type="text" id="mfSays" placeholder="Ce que tu dis, séparé par des virgules (ex : klaxon, appel de phares)" style="flex:1;min-width:240px"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+        <input type="text" id="mfKey" placeholder="touche (ex : F5, VK_K, LCTRL+F1)" style="width:210px" title="Même touche que dans les commandes du jeu">
+        <button id="mfCap">⌨ Choisir sur le clavier</button>
+        <select id="mfMode"><option value="tap">Appui simple</option><option value="hold">Maintenu</option></select>
+        <span id="mfHoldW" style="display:none"><input type="number" id="mfS" step="0.1" min="0.1" max="30" value="1.5" style="width:70px;padding:4px 6px"> <span class="muted">secondes</span></span>
+        <label id="mfMultiW" class="muted"><input type="checkbox" id="mfMulti"> répétable (« … deux », « … trois »)</label></div>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:center"><button id="mfSave" class="pri">Enregistrer</button><button id="mfCancel" style="display:none">Annuler</button>
+        <span id="mfMsg" class="muted">${esc(MF_NOTE)}</span></div>
+      <div class="muted" style="margin-top:6px;font-size:12px">Écris la phrase comme tu la dis, en français normal (« démarre le moteur », « appel de phares »). Elle est prise en compte tout de suite, sans relancer RSIM. Utilise un mot ou une phrase que l'ingénieur n'utilise pas déjà.</div>
+    </div>
+    <div class="row" style="margin-top:12px"><input type="text" id="macQ" placeholder="tester une phrase : tc plus deux" style="flex:1"><button id="macAsk">▶ Tester la phrase (3 s)</button></div>
+    <div class="muted" style="margin-top:6px">Un test envoie vraiment la touche à la fenêtre active : clique, puis reviens dans le jeu. L'écoute du micro est commune avec l'ingénieur (réglage du micro ci-dessus). Après un changement de phrase, la grammaire vocale est rechargée au prochain démarrage de l'écoute.</div>`;
+  const later = (btn, fn) => { let n = 3; const t0 = btn.textContent; btn.disabled = true; btn.textContent = n + "…";
+    const iv = setInterval(() => { n--; if (n > 0) btn.textContent = n + "…"; else { clearInterval(iv); btn.disabled = false; btn.textContent = t0; fn().then(() => macLive(false)); } }, 1000); };
+  macSwBind(c);
+  $("macOn").onclick = () => macPost("api/macros/cfg", { cfg: { enabled: !cfg.enabled } }).then(() => macLive(true));
+  $("macWake").onchange = () => macPost("api/macros/cfg", { cfg: { needWake: $("macWake").checked } });
+  $("macGame").onchange = () => macPost("api/macros/cfg", { cfg: { requireGame: $("macGame").checked } });
+  c.querySelectorAll("input[data-mid]").forEach(i => i.onchange = () => {
+    const f = i.dataset.f, v = f === "s" ? parseFloat(i.value) : macParse(i.value);
+    if (v === null || v === "" || (f === "s" && !(v > 0))) { i.style.outline = "2px solid #e05050"; return; }
+    i.style.outline = ""; macPost("api/macros/cfg", { macros: { [i.dataset.mid]: { [f]: v } } }).then(() => { i.style.outline = "2px solid #2fd06b"; setTimeout(() => i.style.outline = "", 800); });
+  });
+  c.querySelectorAll("button[data-test]").forEach(b => b.onclick = () => { const id = b.dataset.test, n = $("mc_" + id); later(b, () => macPost("api/macros/run", { id, count: n ? parseInt(n.value) || 1 : 1 })); });
+  $("macAsk").onclick = () => { const t = $("macQ").value; if (t.trim()) later($("macAsk"), async () => { const r = await macPost("api/macros/run", { text: t }); if (r && r.ok === false) $("macSt").innerHTML = "<span style='color:#e05050'>✖ " + esc(r.error || "phrase non reconnue") + "</span>"; }); };
+  const byId = {}; S.macros.forEach(m => byId[m.id] = m);
+  const syncMode = () => { const h = $("mfMode").value === "hold"; $("mfHoldW").style.display = h ? "" : "none"; $("mfMultiW").style.display = h ? "none" : ""; };
+  const resetForm = () => { MF_ID = null; $("mfT").textContent = "➕ Créer ma macro"; $("mfCancel").style.display = "none"; ["mfLabel", "mfSays", "mfKey"].forEach(i => $(i).value = "");
+    $("mfMode").value = "tap"; $("mfS").value = 1.5; $("mfMulti").checked = false; syncMode(); };
+  $("mfMode").onchange = syncMode; syncMode(); MF_NOTE = "";
+  $("mfCap").onclick = () => kbPicker($("mfLabel").value || "ma macro", $("mfKey").value, U, MF_ID, v => { $("mfKey").value = v; });
+  c.querySelectorAll("button[data-kp]").forEach(b => b.onclick = () => { const m = byId[b.dataset.kp], f = b.dataset.f;
+    kbPicker(m.label + (f === "starter" ? " (starter)" : ""), m[f], U, m.id, v => macPost("api/macros/cfg", { macros: { [m.id]: { [f]: v } } }).then(() => macLive(true))); });
+  $("mfCancel").onclick = resetForm;
+  $("mfSave").onclick = async () => {
+    const r = await macPost("api/macros/save", { macro: { id: MF_ID, label: $("mfLabel").value, says: $("mfSays").value, key: $("mfKey").value, mode: $("mfMode").value,
+      s: parseFloat($("mfS").value), multi: $("mfMulti").checked } });
+    if (r && r.ok) { MF_NOTE = "✔ enregistrée : « " + ($("mfLabel").value || $("mfSays").value) + " »"; MF_ID = null; macLive(true); }
+    else $("mfMsg").innerHTML = "<span style='color:#e05050'>✖ " + esc((r && r.error) || "PC injoignable") + "</span>";
+  };
+  c.querySelectorAll("button[data-edit]").forEach(b => b.onclick = () => { const m = byId[b.dataset.edit]; if (!m) return; MF_ID = m.id;
+    $("mfT").textContent = "✏️ Modifier « " + m.label + " »"; $("mfCancel").style.display = ""; $("mfLabel").value = m.label; $("mfSays").value = (m.says || []).join(", ");
+    $("mfKey").value = macKey(m.key); $("mfMode").value = m.kind === "hold" ? "hold" : "tap"; $("mfS").value = m.s == null ? 1.5 : m.s; $("mfMulti").checked = !!m.multi;
+    syncMode(); $("macForm").scrollIntoView({ block: "center" }); });
+  c.querySelectorAll("button[data-del]").forEach(b => b.onclick = async () => { const m = byId[b.dataset.del];
+    if (!m || !confirm("Supprimer la macro « " + m.label + " » ?")) return; await macPost("api/macros/delete", { id: m.id }); if (MF_ID === m.id) MF_ID = null; macLive(true); });
+  clearTimeout(MAC_T); MAC_T = setTimeout(() => macLive(false), 2000);
+}
+const Q = new URLSearchParams(location.search);              /* lien direct : voix.html?id=<voix>&v=prompt|word|list|test */
+if (Q.get("v")) VIEW = Q.get("v");
+if (Q.get("id")) openPreset(Q.get("id")); else home();
+}
+</script>
+</body>
+</html>

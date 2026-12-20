@@ -1,0 +1,10 @@
+{
+  "main": "auto",
+  "pages": [
+    "auto:delta",
+    "auto:stats",
+    "auto:map",
+    "auto:board",
+    "auto:radar"
+  ]
+}
