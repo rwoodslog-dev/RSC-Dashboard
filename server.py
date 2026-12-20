@@ -519,6 +519,12 @@ class State:
                 return False
         elif act.startswith("key:"):
             inputs.send_keys(act[4:])
+            m = getattr(self, "macros", None)
+            if m:                                       # voyant / bouton du dash sur la touche FFB+/FFB- (ou TC/ABS) : le % suivi bouge aussi
+                try:
+                    m.track_key(act[4:])
+                except Exception as e:
+                    print("  ! suivi touche :", e)
         elif act.startswith("keydown:"):
             inputs.key_state(act[8:], False)
         elif act.startswith("keyup:"):
@@ -2227,6 +2233,18 @@ def make_handler(st):
             if p == "/api/dashboard/delete":
                 st.delete_dash(data.get("id", ""))
                 return self.send(200, {"ok": True})
+            if p == "/api/fixtel":                         # bouton « Réparer » (nouvelle interface) : jeu lance sans telemetrie
+                blocked, nod = telemetry_hint()
+                g = (blocked or nod or idle_proc_game() or "").lower()
+                if blocked:
+                    threading.Thread(target=relaunch_admin, daemon=True).start()
+                    return self.send(200, {"ok": True, "msg": "RSC se relance en administrateur (le jeu tourne en administrateur)."})
+                if "wrc" in g:
+                    return self.send(200, {"ok": True, "msg": telemetry.wrc_setup() + " — quitte et relance le jeu."})
+                if "dirt" in g:
+                    ok = dirt_udp_fix()
+                    return self.send(200, {"ok": bool(ok), "msg": "Télémétrie DiRT activée — quitte et relance le jeu." if ok else "Réglage DiRT introuvable : lance le jeu une fois."})
+                return self.send(200, {"ok": False, "msg": "Pour ce jeu, active sa télémétrie dans ses réglages (LMU = plugin, AMS2 = Project CARS 2, BeamNG = OutGauge port 4444)."})
             if p == "/api/action":
                 try:
                     ok = st.action(data.get("action"))
@@ -3319,7 +3337,7 @@ def main():
     print(" En attente d'un jeu (AC/ACC/AC Rally, LMU, AMS2, RaceRoom, EA WRC, DiRT Rally, BeamNG)...")
     print("=" * 52)
     if not a.no_browser:
-        threading.Timer(1.0, open_app_window, args=("http://localhost:%d/index.html" % a.port,)).start()
+        threading.Timer(1.0, open_app_window, args=("http://localhost:%d/pc.html" % a.port,)).start()   # nouvelle interface PC
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
