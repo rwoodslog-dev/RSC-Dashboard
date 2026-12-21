@@ -1098,8 +1098,12 @@ def make_handler(st):
                 return ws_serve(self, st)
             if re.match(r"^/d/\w{1,12}/?$", p):         # adresse propre a chaque appareil
                 print("  > appareil %s ouvert depuis %s (%s)" % (p, self.client_address[0], (self.headers.get("User-Agent") or "")[:80]), flush=True)
+                code = p.strip("/").split("/")[1]
+                if code == "new":                          # d275 : code « Ajouter un telephone » : cree l'appareil au scan (ou reprend celui de cette adresse)
+                    ua = self.headers.get("User-Agent") or ""
+                    code = st.devs.auto("", "ios" if re.search(r"iPhone|iPad|iPod", ua) else "android", self.client_address[0])["code"]
                 self.send_response(302)
-                self.send_header("Location", "/device.html?dev=" + p.strip("/").split("/")[1])
+                self.send_header("Location", "/device.html?dev=" + code)
                 self.end_headers()
                 return
             if p == "/device.webmanifest":                 # raccourci ecran d'accueil qui rouvre CET appareil
@@ -1975,7 +1979,7 @@ def make_handler(st):
                 elif a == "delete":
                     st.devs.delete(str(b.get("code")))
                 elif a == "auto":                          # d266 : l'appli du telephone s'inscrit toute seule (une fois, reconnue par son uid)
-                    return self.send(200, {"ok": True, "code": st.devs.auto(str(b.get("uid") or "")[:40], str(b.get("kind") or ""))["code"]})
+                    return self.send(200, {"ok": True, "code": st.devs.auto(str(b.get("uid") or "")[:40], str(b.get("kind") or ""), self.client_address[0])["code"]})
                 elif a == "page":                          # un telephone tourne la page de son appareil
                     st.devs.pages[str(b.get("code"))] = [int(b.get("page") or 0), time.time()]
                     return self.send(200, {"ok": True})
