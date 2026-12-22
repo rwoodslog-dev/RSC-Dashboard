@@ -6,6 +6,9 @@
   const BASE = ((document.currentScript && document.currentScript.src) || "").replace(/[^\/]*$/, "");
   window.RSC_BASE = BASE;
   const LIBS = ["rsc_boutons.js", "rsc_gear.js", "rsc_instr.js", "rsc_cadre.js"];
+  /* d284 : positions des phares / feux arriere placees par l'utilisateur (feux.html) */
+  window.RSC_FEUX = window.RSC_FEUX || {}; try { const k = localStorage.getItem("rscFeux"); if (k) window.RSC_FEUX = JSON.parse(k); } catch (e) {}
+  fetch("api/feux", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { if (j && typeof j === "object" && !j.error) { window.RSC_FEUX = j; try { localStorage.setItem("rscFeux", JSON.stringify(j)); } catch (e) {} } }).catch(() => {});
   const IMG = {}; const img = f => { if (!IMG[f]) { IMG[f] = new Image(); IMG[f].src = BASE + f; } return IMG[f]; };
   const hexOf = c => ({ rouge: "#ff2a1a", orange: "#ff8a1a", jaune: "#ffd21a", vert: "#22d04a", turquoise: "#1fd6c8", bleu: "#2a7cff", violet: "#9b4dff", rose: "#ff4fa8", blanc: "#ffffff" }[c] || c || "#ff2a1a");
   const num = v => { const n = +v; return isNaN(n) ? 0 : n; };
@@ -93,13 +96,28 @@
       if (d.tc != null) L.push("TC " + d.tc); if (d.abs != null) L.push("ABS " + d.abs); if (d.bb) L.push("BB " + (+d.bb).toFixed(1));
       if (!L.length) return ""; const k = Math.floor(t / (num(w.every) || 3)) % L.length; return L[k];
     }
+    /* d284 : matrice avec une police au choix (au lieu des points LED) : meme messages, texte lumineux qui defile s'il est trop long */
+    const mxFont = (c, r, txt, w, t, t0, col, I) => { c.save(); c.beginPath(); c.rect(r[0], r[1], r[2], r[3]); c.clip();
+      const H = C.H_, dk = H.DIGI && H.DIGI[w.font] && H.digiOK(txt) ? H.DIGI[w.font] : null;      /* 7 segments : lettres et chiffres dessines comme un afficheur */
+      let fs = r[3] * (dk ? 0.86 : 0.8) * tsz(w); c.font = C.H_.fontCss(dk ? "Arial" : w.font, fs, true); const tw = dk ? H.digiW(txt, fs, dk) : c.measureText(txt).width;
+      let x = r[0] + r[2] / 2; c.textAlign = "center";
+      if (tw > r[2] * 0.96) { const L = tw + r[2] * 0.3, sp = (num(w.speed) || 12) * r[3] * 0.08, k = ((t - (t0 || 0)) * sp) % (L + r[2]); c.textAlign = "left"; x = r[0] + r[2] - k; }
+      c.textBaseline = "middle"; c.fillStyle = col; c.shadowColor = col; c.shadowBlur = r[3] * 0.25 * Math.min(1.5, I); c.globalAlpha = Math.min(1, 0.3 + 0.7 * I);
+      if (dk) { c.restore(); c.save(); c.beginPath(); c.rect(r[0], r[1], r[2], r[3]); c.clip();
+        c.globalAlpha = Math.min(1, 0.3 + 0.7 * I); H.digi(c, txt, c.textAlign === "left" ? x : x, r[1] + r[3] * 0.5, fs, col, c.textAlign === "left" ? "left" : "center", r[3] * 0.2 * Math.min(1.5, I), dk); c.restore(); return; }
+      c.fillText(txt, x, r[1] + r[3] * 0.53); c.shadowBlur = 0; c.globalAlpha = Math.min(1, 0.5 * I); c.fillText(txt, x, r[1] + r[3] * 0.53); c.restore(); };
     R.rscmatrix = (c, w, d, t) => {
       const id = w.model || "matrice_1", st = S(w), dt = dtOf(w, t);
       let txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
       if (txt !== st._last) { st._last = txt; st._t0 = t; } st.text = txt; st.t = t - (st._t0 || 0);
       const o = { color: hexOf(w.color), speed: num(w.speed) || 12, intensity: inten(w) }; back(c, w);
       if (id === "ecran_matrice") { const it = INS.items[id]; place(c, w, it.w, it.h, (x, y, s) => INS.draw(c, img("instr.webp"), id, x, y, s, st, dt, o)); return; }
-      const m = MX.items[id]; if (!m) return; place(c, w, m.w, m.h, (x, y, s) => MX.draw(c, img("matrices.webp"), id, x, y, s, st, dt, o));
+      const m = MX.items[id]; if (!m) return;
+      if (w.font) { const keep = st.text; st.text = ""; place(c, w, m.w, m.h, (x, y, s) => { MX.draw(c, img("matrices.webp"), id, x, y, s, st, dt, o);
+          const p = m.d || 20, X0 = x - m.w * s / 2, Y0 = y - m.h * s / 2, r = [X0 + (m.cols[0] - p) * s, Y0 + (m.rows[0] - p) * s, (m.cols[m.cols.length - 1] - m.cols[0] + 2 * p) * s, (m.rows[m.rows.length - 1] - m.rows[0] + 2 * p) * s];
+          const g = c.createLinearGradient(0, r[1], 0, r[1] + r[3]); g.addColorStop(0, "#0d0e10"); g.addColorStop(1, "#040405"); c.fillStyle = g; c.beginPath(); c.roundRect(r[0], r[1], r[2], r[3], 6 * s); c.fill();
+          mxFont(c, r, keep, w, t, st._t0, o.color, o.intensity); }); st.text = keep; return; }
+      place(c, w, m.w, m.h, (x, y, s) => MX.draw(c, img("matrices.webp"), id, x, y, s, st, dt, o));
     };
     /* ---------- cadrans photo ---------- */
     R.rscdial = (c, w, d, t) => {
@@ -115,9 +133,9 @@
       st.temp = ty.temp; st.wear = ty.wear; st.brake = clamp(num(d.brake), 0, 1);
       const lights = w.lights === "auto" ? !!(d.lights || (+d.lightsStage || 0) >= 1) : w.lights !== "off";
       const HI = ["chaud", "xenon", "barre", "vintage"].indexOf(w.halo || "xenon"), haloH = w.halo === "aucun" ? 0 : 1.4;
-      const sc = Math.min(w.w / (a.w + 120), w.h / (a.h * (1 + (lights ? haloH * 0.55 : 0))));
+      const sc = Math.min(w.w / (a.w + 120), w.h / (a.h * (1 + (lights && k !== "mono" ? haloH * 0.42 : 0))));
       const cy = w.y + w.h - a.h * sc / 2 - 4;
-      AUTO.draw(c, img("autos.webp"), k, w.x + w.w / 2, cy, sc, st, { color: w.finish ? w.color : "", finish: w.finish || "", lights, halo: HI >= 0 && haloH ? img("halos.webp") : null, haloIdx: HI,
+      AUTO.draw(c, img("autos.webp"), k, w.x + w.w / 2, cy, sc, st, { color: w.finish ? w.color : "", finish: w.finish || "", lights, halo: HI >= 0 && haloH ? true : null, haloIdx: HI,
         number: w.number || "", fontFam: w.font || "", labelColor: tcol(w), textScale: tsz(w), tyre: w.tyre || (k === "mono" ? "mono" : "gt"), out: clamp(num(w.out), 0, 1) });
     };
     R.rsctyres = (c, w, d, t) => {
@@ -144,6 +162,15 @@
     const glowDot = (c, x, y, r, col, a) => { if (a < 0.02) return; const g = c.createRadialGradient(x, y, 0, x, y, r * 2.3); g.addColorStop(0, col); g.addColorStop(0.4, col); g.addColorStop(1, "rgba(0,0,0,0)");
       c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha = Math.min(1, a * 0.5); c.fillStyle = g; c.fillRect(x - r * 2.3, y - r * 2.3, r * 4.6, r * 4.6); c.restore();
       c.save(); c.globalAlpha = Math.min(1, a); const g2 = c.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r); g2.addColorStop(0, "#ffffff"); g2.addColorStop(0.35, col); g2.addColorStop(1, col); c.fillStyle = g2; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.restore(); };
+    const mxDraw = (c, w, d, t, st, r0, col, I, H) => { screen(c, r0, null, 0);
+      if (w.font) { const txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
+        if (txt !== st.last) { st.last = txt; st.t0 = t; } mxFont(c, [r0[0] + r0[2] * 0.02, r0[1], r0[2] * 0.96, r0[3]], txt, w, t, st.t0, col, I); return; } const rows = 5, ph0 = Math.min(r0[3] / rows, H * 0.108),     // meme densite de LED que les premieres matrices (40 x 5)
+        cols = Math.max(5, Math.floor((r0[2] - ph0 * 0.8) / ph0)), r = [r0[0] + (r0[2] - cols * ph0) / 2, r0[1] + (r0[3] - rows * ph0) / 2, cols * ph0, rows * ph0], ph = ph0, pw = ph0, rd = ph0 * 0.36;
+      const txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
+      if (txt !== st.last) { st.last = txt; st.t0 = t; } const bits = window.RSCMATRIX ? RSCMATRIX.bits(txt) : []; let off;
+      if (bits.length <= cols) off = Math.floor((cols - bits.length) / 2); else { const L = bits.length + 4, kk = Math.floor(((t - (st.t0 || 0)) * (num(w.speed) || 12)) % (L + cols)); off = cols - kk; }
+      for (let ri = 0; ri < rows; ri++) for (let ci = 0; ci < cols; ci++) { const x = r[0] + pw * (ci + 0.5), y = r[1] + ph * (ri + 0.5), bx = ci - off, on = bx >= 0 && bx < bits.length && bits[bx][ri];
+        c.fillStyle = "#1c1d20"; c.beginPath(); c.arc(x, y, rd, 0, 7); c.fill(); if (on) glowDot(c, x, y, rd, col, I); } };
     R.rscbox = (c, w, d, t) => {
       const mat = BX[w.model || "alu"] || BX.alu, k = w.kind || "shift", e = mat[k]; if (!e) return; const im = img("boitiers.webp"); if (!im.complete || !im.naturalWidth) return;
       const st = S(w), dt = dtOf(w, t), I = inten(w), col = hexOf(w.color); back(c, w);
@@ -158,12 +185,19 @@
         const h = r[3] * clamp(st.q, 0, 1), fc = st.q < 0.15 ? hexOf(w.lowColor || "#ff2a1a") : col; c.save(); c.globalAlpha = Math.min(1, I); c.shadowColor = fc; c.shadowBlur = 10 * I;
         const g = c.createLinearGradient(r[0], 0, r[0] + r[2], 0); g.addColorStop(0, fc); g.addColorStop(0.5, "#ffffff"); g.addColorStop(1, fc); c.fillStyle = fc; c.fillRect(r[0] + 2, r[1] + r[3] - h, r[2] - 4, h);
         c.globalAlpha = 0.25 * Math.min(1, I); c.fillStyle = g; c.fillRect(r[0] + 2, r[1] + r[3] - h, r[2] - 4, h); c.restore(); }
-      else if (k === "matrice") { const r = e.win; screen(c, r, null, 0); const rows = 5, ph = r[3] / rows, cols = Math.max(5, Math.floor(r[2] / ph)), pw = r[2] / cols, rd = Math.min(ph, pw) * 0.36;
-        const txt = w.content === "text" ? (w.text || "") : w.content === "field" ? (() => { const x = v(d, w.field); return x == null ? "" : C.fmt(x, { format: w.format || "num", decimals: num(w.decimals) }) + (w.suffix || ""); })() : autoMsg(w, d, t);
-        if (txt !== st.last) { st.last = txt; st.t0 = t; } const bits = window.RSCMATRIX ? RSCMATRIX.bits(txt) : []; let off;
-        if (bits.length <= cols) off = Math.floor((cols - bits.length) / 2); else { const L = bits.length + 4, kk = Math.floor(((t - (st.t0 || 0)) * (num(w.speed) || 12)) % (L + cols)); off = cols - kk; }
-        for (let ri = 0; ri < rows; ri++) for (let ci = 0; ci < cols; ci++) { const x = r[0] + pw * (ci + 0.5), y = r[1] + ph * (ri + 0.5), bx = ci - off, on = bx >= 0 && bx < bits.length && bits[bx][ri];
-          c.fillStyle = "#1c1d20"; c.beginPath(); c.arc(x, y, rd, 0, 7); c.fill(); if (on) glowDot(c, x, y, rd, col, I); } }
+      else if (k === "matrice") {                       // d282 : cadre fin (9 tranches) -> ecran aussi grand que les premieres matrices
+        c.scale(1 / sx, 1 / sy); const W = e.w * sx, H = e.h * sy, wn = e.win, sl = wn[0], stp = wn[1], sr = e.w - wn[0] - wn[2], sb = e.h - wn[1] - wn[3];
+        const f = Math.min(H * (num(w.bezel) || 0.13) / stp, W * 0.08 / sl), L = sl * f, T = stp * f, Rr = sr * f, B = sb * f, r = [L, T, W - L - Rr, H - T - B];
+        mxDraw(c, w, d, t, st, r, col, I, H);
+        const mw = wn[2], mh = wn[3], X = e.x, Y = e.y;
+        const tile = (sx0, sy0, sw, sh, dx, dy, dw, dh, horiz) => { const seg = (horiz ? sw * dh / sh : sh * dw / sw); let p = 0;   // repete la matiere (pas d'etirement)
+          while (p < (horiz ? dw : dh) - 0.5) { const n = Math.min(seg, (horiz ? dw : dh) - p), q = n / seg;
+            if (horiz) c.drawImage(im, sx0, sy0, sw * q, sh, dx + p, dy, n, dh); else c.drawImage(im, sx0, sy0, sw, sh * q, dx, dy + p, dw, n); p += n; } };
+        c.drawImage(im, X, Y, sl, stp, 0, 0, L, T); c.drawImage(im, X + e.w - sr, Y, sr, stp, W - Rr, 0, Rr, T);
+        c.drawImage(im, X, Y + e.h - sb, sl, sb, 0, H - B, L, B); c.drawImage(im, X + e.w - sr, Y + e.h - sb, sr, sb, W - Rr, H - B, Rr, B);
+        tile(X + sl, Y, mw, stp, L, 0, W - L - Rr, T, true); tile(X + sl, Y + e.h - sb, mw, sb, L, H - B, W - L - Rr, B, true);
+        tile(X, Y + stp, sl, mh, 0, T, L, H - T - B, false); tile(X + e.w - sr, Y + stp, sr, mh, W - Rr, T, Rr, H - T - B, false);
+        c.restore(); return; }
       c.drawImage(im, e.x, e.y, e.w, e.h, 0, 0, e.w, e.h);                  // le boitier par-dessus
       if (k === "shift") { const q = w.field ? frac(w, d) : rpmFrac(d), n = e.leds.length, lo = num(w.start) || 0.6, flash = q >= 0.97;
         e.leds.forEach((L, i) => { const want = flash ? ((t * 9) % 1 < 0.5 ? 1 : 0) : (q >= lo + (1 - lo) * 0.95 * i / n ? 1 : 0); st["l" + i] = st["l" + i] == null ? want : st["l" + i] + (want - st["l" + i]) * Math.min(1, dt * 40);
@@ -212,7 +246,7 @@
       rscvoyant: { w: 90, h: 90, model: "v_rond", color: "#ff8a1a", mode: "icone", icon: "abs", text: "", field: "absActive", op: "==", v: 1, blink: false , intensity: 1, stretch: false, bgOn: false, bgColor: "#000000", radius: 8 , font: "", textSame: true, textColor: "#ffffff" , textSize: 100 },
       rscgear: { w: 220, h: 240, inner: "m1", frame: "m1", color: "#ff2a1a", ledColor: "#ff2a1a", stretch: true , intensity: 1, bgOn: false, bgColor: "#000000", radius: 8 , font: "", align: "center"  , textSize: 100 },
       rscinstr: { w: 420, h: 84, model: "shift10", color: "#ff2a1a", field: "", min: 0, max: 100, start: 0.6 , intensity: 1, textSame: true, textColor: "#ffffff", stretch: true, bgOn: false, bgColor: "#000000", radius: 8 , font: "", align: "right"  , textSize: 100 },
-      rscmatrix: { w: 600, h: 120, model: "matrice_1", color: "#ff2a1a", content: "auto", text: "PIT", field: "", speed: 12, every: 3 , intensity: 1, stretch: true, bgOn: false, bgColor: "#000000", radius: 8 },
+      rscmatrix: { w: 600, h: 120, model: "matrice_1", color: "#ff2a1a", content: "auto", text: "PIT", field: "", speed: 12, every: 3 , intensity: 1, stretch: true, bgOn: false, bgColor: "#000000", radius: 8, font: "", textSize: 100 },
       rscdial: { w: 260, h: 260, model: "blanc", field: "speed", min: 0, max: 280, ticks: 7, redFrom: 2, unit: "km/h", div: 1 , stretch: false, bgOn: false, bgColor: "#000000", radius: 8 , font: "", textSame: true, textColor: "#ffffff" , textSize: 100 },
       rsccar: { w: 300, h: 420, model: "gt", color: "#c8102e", finish: "", number: "", tyre: "", out: 0.2, lights: "auto", halo: "xenon" , font: "", textSame: true, textColor: "#ffffff" , textSize: 100 },
       rsctyres: { w: 300, h: 200, tyre: "", center: "chassis" , font: "", textSame: true, textColor: "#ffffff" , textSize: 100 },
@@ -242,6 +276,8 @@
       if ((k === "field" || k === "maxField") && /^rsc/.test(T)) return [["", k === "maxField" ? "— nombre « max » —" : "— aucune —"]].concat((C.FIELDS || []).map(f => [f[0], f[1]]));
       if (k === "model" && T === "rscbox") return Object.keys(BX).map(i => [i, BXN[i] || i]);
       if (k === "kind" && T === "rscbox") return [["shift", "Shift lights (9 LED)"], ["ecran", "Écran (valeur)"], ["matrice", "Matrice LED (messages)"], ["jauge", "Jauge (carburant)"]];
+      if (k === "font" && (T === "rscmatrix" || (T === "rscbox" && w.kind === "matrice"))) return [["", "Points LED (d'origine)"], ["7 Segments", "7 segments"], ["7 Segments penchés", "7 segments penchés"], ["RSC Titre", "RSC Titre"], ["RSC Texte", "RSC Texte"]]
+        .concat((C.FONT_LIST || []).filter(f => !/^7 Segments|^Matrice LED|^RSC /.test(f)).map(f => [f, f]));
       if (k === "font" && /^rsc/.test(T)) return [["", T === "rscgear" ? "D'origine (segments photo)" : "D'origine"], ["RSC Titre", "RSC Titre (police du logo RSC)"], ["RSC Texte", "RSC Texte (police de l'appli)"]]
         .concat((C.FONT_LIST || []).filter(f => !/^7 Segments|^Matrice LED|^RSC /.test(f)).map(f => [f, f]));
       if (k === "align" && /^rsc/.test(T)) return [["left", "À gauche"], ["center", "Centré"], ["right", "À droite"]];
@@ -291,10 +327,17 @@
     const trims = Object.keys(HAB).map(i => { const r = HAB[i], k = Math.min(240 / r[2], 160 / r[3]); return [HABN[i] || i, "rsctrim", { model: i, w: Math.round(r[2] * k), h: Math.round(r[3] * k), text: /plaque|etiquette/.test(i) ? "RSC" : "" }]; });
     { const i = CATALOG.findIndex(x => x[0] === "Boutons réels"); if (i >= 0) CATALOG.splice(i, 1); }      // anciens boutons decoupes : remplaces
     const boxes = [].concat(...Object.keys(BX).map(mm => [["Shift lights · " + BXN[mm], { model: mm, kind: "shift", w: 600, h: 50 }], ["Écran vitesse · " + BXN[mm], { model: mm, kind: "ecran", field: "speed", w: 320, h: 170 }],
-      ["Matrice LED · " + BXN[mm], { model: mm, kind: "matrice", w: 520, h: 120 }], ["Jauge carburant · " + BXN[mm], { model: mm, kind: "jauge", field: "fuelFrac", min: 0, max: 1, w: 70, h: 200, color: "#22d04a" }]].map(([n, o]) => [n, "rscbox", o])));
+      ["Matrice LED · " + BXN[mm], { model: mm, kind: "matrice", w: 700, h: 139 }], ["Jauge carburant · " + BXN[mm], { model: mm, kind: "jauge", field: "fuelFrac", min: 0, max: 1, w: 70, h: 200, color: "#22d04a" }]].map(([n, o]) => [n, "rscbox", o])));
+    /* d283 : tous les elements des manettes, a poser dans n'importe quel dash */
+    const pads = [["Façade manette sport", "rscmanette", { model: "sport", w: 900, h: 400 }], ["Façade manette minimaliste", "rscmanette", { model: "minimal", w: 900, h: 400 }], ["Façade manette futuriste", "rscmanette", { model: "futur", w: 900, h: 400 }],
+      ["Joystick RSC (flèches)", "stick", { skin: "rsc", w: 260, h: 260, color: "#ff2a1a", dead: 0.3 }], ["Croix directionnelle", "rscdpad", { w: 240, h: 240 }],
+      ["Trackpad souris du PC", "pad", { skin: "rsc", mode: "mouse", sens: 2.2, text: "SOURIS", w: 420, h: 280, color: "#ff2a1a" }], ["Trackpad flèches + Entrée", "pad", { skin: "rsc", mode: "fleches", w: 420, h: 280, color: "#ff2a1a" }],
+      ["Bouton manette OK (Entrée)", "rscpadbtn", { text: "OK", key: "ENTER", variant: 3 }], ["Bouton manette Retour (Échap)", "rscpadbtn", { text: "RETOUR", key: "ESC", variant: 2 }],
+      ["Bouton manette Menu (Tab)", "rscpadbtn", { text: "MENU", key: "TAB", variant: 1 }], ["Bouton manette Espace", "rscpadbtn", { text: "ESPACE", key: "SPACE", variant: 4 }]];
+    ["manette.webp", "manette_sport.webp", "manette_minimal.webp", "manette_futur.webp"].forEach(f => { const im = img(f); if (!im.complete) im.addEventListener("load", () => { if (window.RSIMC_onCat) window.RSIMC_onCat(); }, { once: true }); });
     const at = Math.min(CATALOG.length, 1);
     CATALOG.splice(at, 0, ["Boutons photo", "🔴", btn], ["Voyants photo", "💡", voy], ["Rapports photo", "7", gears], ["Instruments photo", "⏲", ins], ["Boîtiers assortis aux fonds", "▣", boxes], ["Matrices LED", "▦", mats], ["Cadrans photo", "◔", dials],
-      ["Voitures et pneus", "🏎", cars.concat(tyres)], ["Cadres d'écran", "▭", []], ["Fonds matières", "▩", fonds], ["Habillage", "🔩", trims]);
+      ["Voitures et pneus", "🏎", cars.concat(tyres)], ["Cadres d'écran", "▭", []], ["Fonds matières", "▩", fonds], ["Habillage", "🔩", trims], ["Manette", "🎮", pads]);
     const fillFrames = () => { const e = CATALOG.find(x => x[0] === "Cadres d'écran"); if (e && CM && !e[2].length) { e[2].push(...Object.keys(CM).map(i => [CM[i].n, "rscframe", { model: i }])); if (window.RSIMC_onCat) window.RSIMC_onCat(); } };
     fillFrames(); const t0 = setInterval(() => { if (CM) { clearInterval(t0); fillFrames(); } }, 300);
     if (window.RSIMC_onCat) window.RSIMC_onCat();

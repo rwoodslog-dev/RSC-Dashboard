@@ -109,11 +109,19 @@ function draw(c, img, id, cx, cy, scale, st, o) { FAM = o && o.fontFam ? "'" + o
   if (o.color) c.drawImage(paint(img, id, o.color, o.finish), 0, 0, a.w, a.h);              // carrosserie a la couleur choisie
   if (o.number) { c.save(); c.fillStyle = TCOL || "rgba(255,255,255,.92)"; c.strokeStyle = "rgba(0,0,0,.5)"; c.lineWidth = 3; c.font = "900 " + Math.round(SZ * a.w * 0.16) + "px " + (FAM || "'Russo One','Roboto Condensed',sans-serif");
     c.textAlign = "center"; c.textBaseline = "middle"; c.strokeText(o.number, a.w / 2, a.h * 0.6); c.fillText(o.number, a.w / 2, a.h * 0.6); c.restore(); }
-  if (o.lights && o.halo && o.halo.complete && o.halo.naturalWidth) { const k = Math.max(0, Math.min(3, +o.haloIdx || 0)), hw = a.w * 1.45, hh = hw * 0.95;   // faisceaux des phares (photo, fond noir -> mode ecran)
-    c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha = o.haloAlpha == null ? 0.95 : o.haloAlpha; c.drawImage(o.halo, k * 615, 0, 615, 614, a.w / 2 - hw / 2, a.h * 0.07 - hh, hw, hh); c.restore(); }
-  const br = st.brake == null ? (o.lights ? 0.25 : 0) : Math.max(o.lights ? 0.25 : 0, st.brake);   // feux arriere (plus forts au freinage)
-  if (br > 0.01) [0.24, 0.76].forEach(fx => { const x = a.w * fx, y = a.h * 0.955, g = c.createRadialGradient(x, y, 0, x, y, a.w * 0.11);
-    g.addColorStop(0, "rgba(255,40,30," + br + ")"); g.addColorStop(1, "rgba(255,0,0,0)"); c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(x - a.w * 0.12, y - a.w * 0.12, a.w * 0.24, a.w * 0.24); c.restore(); });
+  /* d284 : phares et feux arriere = halos seuls, places a la main dans l'editeur des feux (feux.html) ; rien tant qu'ils ne sont pas places */
+  const FX = (window.RSC_FEUX || {})[id], HC = [[255, 196, 120], [205, 225, 255], [255, 238, 205], [255, 168, 70]][Math.max(0, Math.min(3, +o.haloIdx || 0))];
+  if (FX && o.lights && o.halo !== null && (FX.f || []).length) { c.save(); c.globalCompositeOperation = "lighter"; c.filter = "blur(" + Math.round(a.w * 0.03) + "px)";
+    FX.f.forEach(L => { const x = L.x * a.w, y = L.y * a.h, w0 = (L.r || 0.05) * a.w, len = (L.l || 0.45) * a.h, w1 = w0 * 3.2, g = c.createLinearGradient(0, y, 0, y - len);
+      g.addColorStop(0, "rgba(" + HC + ",0.5)"); g.addColorStop(0.4, "rgba(" + HC + ",0.18)"); g.addColorStop(1, "rgba(" + HC + ",0)"); c.fillStyle = g;
+      const dx = (L.x - 0.5) * a.w * 0.2; c.beginPath(); c.moveTo(x - w0, y); c.lineTo(x - w1 + dx, y - len); c.lineTo(x + w1 + dx, y - len); c.lineTo(x + w0, y); c.closePath(); c.fill();
+      const h = c.createRadialGradient(x, y, 0, x, y, w0 * 1.6); h.addColorStop(0, "rgba(" + HC + ",0.45)"); h.addColorStop(1, "rgba(" + HC + ",0)"); c.fillStyle = h; c.fillRect(x - w0 * 1.6, y - w0 * 1.6, w0 * 3.2, w0 * 3.2); });
+    c.restore(); }
+  const br = st.brake == null ? (o.lights ? 0.3 : 0) : Math.max(o.lights ? 0.3 : 0, Math.min(1, st.brake * 1.2));   // veilleuse + plus fort au freinage
+  if (FX && br > 0.01 && (FX.r || []).length) { c.save(); c.globalCompositeOperation = "lighter";
+    FX.r.forEach(L => { const x = L.x * a.w, y = L.y * a.h, r = (L.r || 0.06) * a.w * 1.8, g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(255,40,25," + Math.min(1, br) + ")"); g.addColorStop(0.45, "rgba(255,20,10," + (br * 0.45) + ")"); g.addColorStop(1, "rgba(255,0,0,0)"); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); });
+    c.restore(); }
   if (out < 0.35) pos.forEach((p, i) => { const [x, y, w, h, side] = p, temp = (st.temp || [])[i]; if (temp == null) return;   // pneu presque cache : liseré de couleur pour voir la chauffe
     c.save(); c.globalAlpha = 0.9; c.fillStyle = tcol(temp); c.shadowColor = tcol(temp); c.shadowBlur = 8; c.fillRect(side < 0 ? x - w / 2 - 3 : x + w / 2, y - h * 0.42, 3, h * 0.84); c.restore(); });
   if (o.labels !== false) pos.forEach((p, i) => { const [x, y, w, h, side] = p, temp = (st.temp || [])[i], wear = (st.wear || [])[i], X = x - w / 2, f = a.t[i][2];
