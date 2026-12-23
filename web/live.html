@@ -881,6 +881,11 @@ cv.addEventListener("pointerdown", e => {
     const w = RSIMC.hit(v.dsh, v.page, x, y);
     const cutBy = w && RSIMC.cutBlocked ? RSIMC.cutBlocked(v.dsh, w) : null;          /* d310 : bouton bride par un coupe-contact sur OFF : rien n'est envoye */
     if (cutBy) { clearTimeout(pressT); swipe = null; cutDeny(cutBy); return; }
+    if (!w) { const all = (v.dsh.pages || []).flatMap(p => p.widgets || []), pgW = ((v.dsh.pages || [])[v.page] || { widgets: [] }).widgets;   /* d311 : case ABS / TC... touchee : +1 sans rien envoyer au jeu (recaler) */
+      const cw = pgW.slice().reverse().find(q => /^(abs|tc|sct|map)$/.test(q.field || "") && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
+      const sb = cw && all.find(q => q.step && q.step.var === cw.field);
+      if (sb) { const s = sb.step, lo = s.min ?? 1, hi = s.max ?? 3, st = s.start ?? lo; let nv = RSIMC.ctr.get(s.var, st) + 1; if (nv > hi) nv = lo;
+        RSIMC.ctr.set(s.var, nv); sendAct("ctr:" + s.var + ":+1:" + lo + ":" + hi + ":" + st + ":wrap"); FB.tick(); clearTimeout(pressT); swipe = null; return; } }
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
       FB.press(w);                                   /* d299 : haptique + son selon le type de bouton (reglables dans le menu) */
@@ -889,7 +894,7 @@ cv.addEventListener("pointerdown", e => {
         return; }
       if (w.type === "stick") { stickG[e.pointerId] = w; stickMove(w, x, y); return; }
       w._tapL = RSIMC.local ? RSIMC.local(w, x, y) : [x, y];                            // point touche dans le repere de l'element (boitier chrono)
-      if (w.type === "dial") { const [lx] = w._tapL; w._tapSide = lx >= w.x + w.w / 2 ? 1 : -1; }   // molette : cote touche
+      if (w.type === "dial") { const [lx, ly] = w._tapL; w._tapSide = w.roller ? (ly < w.y + w.h / 2 ? 1 : -1) : lx >= w.x + w.w / 2 ? 1 : -1; }   /* d312 : rouleau : haut / bas */   // molette : cote touche
       w._down = true; held[e.pointerId] = w;
       const acts = RSIMC.pressActions(w, "down", frame); acts.forEach(a => localOr(a, v));
       if (w.when === "repeat" && acts.length) { clearInterval(w._rep); const t0 = performance.now();      /* appui « repete » : la touche part en rafale tant qu'on reste appuye */
