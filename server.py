@@ -6,6 +6,7 @@ import argparse
 import glob
 import base64
 import json
+import math
 import os
 import shutil
 import socket
@@ -13,6 +14,75 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+# ---- d300 : sons des boutons joues sur le PC (le telephone demande, le PC joue ; Windows : winsound, aucun fichier fourni) ----
+BTN_EV = {
+  "toggle": [(0, .0008, 2000, 9000, 1), (.0035, .0006, 3000, 10000, .6)],
+  "push": [(0, .0015, 600, 4000, 1), (.004, .0008, 1500, 6000, .35)], "push_up": [(0, .0008, 1500, 7000, .45)],
+  "pushsq": [(0, .001, 1000, 5000, .8)], "pushsq_up": [(0, .0007, 1800, 7000, .35)],
+  "rocker": [(0, .001, 900, 6000, .9), (.009, .0008, 1800, 8000, .7)],
+  "cover": [(0, .003, 400, 3000, .8), (.06, .0008, 2000, 9000, 1), (.0635, .0006, 3000, 10000, .5)],
+  "key": [(0, .0005, 3000, 10000, .5), (.05, .0005, 3000, 10000, .5), (.1, .0005, 3000, 10000, .5), (.16, .0015, 800, 5000, 1)],
+  "knob": [(0, .0004, 3500, 11000, .5)], "pad": [(0, .0005, 2500, 9000, .3)]}
+BTN_EV["func"] = BTN_EV["pushsq"]; BTN_EV["func_up"] = BTN_EV["pushsq_up"]
+def _i32(x): x &= 0xffffffff; return x - (1 << 32) if x & 0x80000000 else x
+def _imul(a, b): return _i32((a & 0xffffffff) * (b & 0xffffffff))
+def btn_synth(kind, up, soft, sr):
+    ev = BTN_EV.get(kind + ("_up" if up else "")) or (None if up else BTN_EV["push"])
+    if not ev: return None
+    end = max(e[0] + e[1] * 10 for e in ev) + 0.01; out = [0.0] * math.ceil(end * sr)
+    st = [12345]
+    def rnd():
+        st[0] = _i32(st[0] + 0x6D2B79F5); s = st[0]
+        t = _imul(s ^ ((s & 0xffffffff) >> 15), 1 | s)
+        t = _i32(_i32(t + _imul(t ^ ((t & 0xffffffff) >> 7), 61 | t)) ^ t)
+        return ((t ^ ((t & 0xffffffff) >> 14)) & 0xffffffff) / 4294967296
+    def bq(typ, f):
+        w = 2 * math.pi * min(f, sr * 0.45) / sr; al = math.sin(w) / (2 * 0.7071); c = math.cos(w); a0 = 1 + al
+        b = [(1 + c) / 2, -(1 + c), (1 + c) / 2] if typ == "hp" else [(1 - c) / 2, 1 - c, (1 - c) / 2]
+        return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * c / a0, (1 - al) / a0, 0.0, 0.0, 0.0, 0.0]
+    def run(f, x):
+        y = f[0] * x + f[1] * f[5] + f[2] * f[6] - f[3] * f[7] - f[4] * f[8]; f[6] = f[5]; f[5] = x; f[8] = f[7]; f[7] = y; return y
+    for t0, tau, hp, lp0, g0 in ev:
+        lp = lp0 * 0.6 if soft else lp0; g = g0 * (0.45 if soft else 1); h = bq("hp", hp); l = bq("lp", lp); n0 = math.floor(t0 * sr + 0.5); n = math.floor(tau * 10 * sr + 0.5)
+        for i in range(n):
+            x = (rnd() * 2 - 1) * math.exp(-i / (tau * sr)); y = run(l, run(h, x))
+            if n0 + i < len(out): out[n0 + i] += y * g
+    return out
+
+
+def _btn_wav(kind, vol, up=False, soft=False):
+    """meme son que le telephone (btnSynth de live.html, meme calcul, meme hasard) -> fichier WAV mis en cache"""
+    import struct, tempfile, wave
+    sr = 44100
+    path = os.path.join(tempfile.gettempdir(), "rsc_btn3_%s_%s_%s_%d.wav" % (kind, "u" if up else "d", "s" if soft else "r", int(round(vol * 100))))
+    if os.path.isfile(path):
+        return path
+    buf = btn_synth(kind, up, soft, sr)
+    if not buf:
+        return None
+    k = max(0.05, min(1.0, vol))
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, v * k)) * 32000)) for v in buf))
+    return path
+
+
+def play_btn_sound(kind, vol, up=False, soft=False):
+    try:
+        import winsound
+    except ImportError:
+        return False
+    def go():
+        try:
+            p = _btn_wav(kind, vol, up, soft)
+            if p:
+                winsound.PlaySound(p, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True).start()
+    return True
 from urllib.parse import urlparse, parse_qs, unquote, quote as _q
 import re
 import subprocess
@@ -69,6 +139,7 @@ LIVE_PER_GAME = False      # RSC Dashboard : une seule suite de pages (communes)
 DASH_DIR = os.path.join(BASE, "dashboards")
 BB_DIR = os.path.join(BASE, "buttonboxes")      # button box fournies (modeles d'origine)
 ACC_STORE = os.path.join(BASE, "acc_session.json")   # d289 : session du compte RSC de ce PC (reste sur le PC)
+CATS_PATH = os.path.join(BASE, "dash_categories.json")   # d305 : categories perso des dashs (#Mes favoris…), gardees aux mises a jour
 FEUX_PATH = os.path.join(BASE, "feux.json")      # d284 : phares / feux arriere places a la main (editeur des feux), garde aux mises a jour
 BINDS = os.path.join(BASE, "bindings.json")
 HIDDEN_DASH = os.path.join(BASE, "dashs_retires.json")   # dashs de base retires (panneau « Trier les dashs de base »)
@@ -1111,7 +1182,7 @@ def make_handler(st):
         def do_GET(self):
             p = urlparse(self.path).path
             if p in ("/", "/index.html"):
-                return self.static("dash_home.html" if LITE and os.path.isfile(os.path.join(WEB, "dash_home.html")) else "index.html")
+                return self.static("index.html")          # d296 : plus jamais l'ancien accueil (dash_home) a la racine
             if p in ("/admin", "/hub"):                   # d289 : ancienne interface retiree -> nouvelle interface
                 self.send_response(302)
                 self.send_header("Location", "/pc.html")
@@ -1132,10 +1203,18 @@ def make_handler(st):
             if p == "/device.webmanifest":                 # raccourci ecran d'accueil qui rouvre CET appareil
                 code = re.sub(r"\W", "", (parse_qs(urlparse(self.path).query).get("dev") or [""])[0])[:12]
                 dv = st.devs.get(code) or {}
-                man = {"name": "RSIM " + (dv.get("name") or code), "short_name": "RSIM " + code, "start_url": "/device.html?dev=" + code,
+                man = {"name": "RSIM " + (dv.get("name") or code), "short_name": "RSIM " + code, "start_url": "/live.html?dev=" + code,
                        "scope": "/", "display": "fullscreen", "orientation": "any", "background_color": "#000000", "theme_color": "#000000",
                        "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
                 return self.send(200, json.dumps(man).encode(), "application/manifest+json")
+            if p == "/api/btnsound":                       # d300 : le telephone demande au PC de jouer le son d'un bouton
+                q = parse_qs(urlparse(self.path).query)
+                kind = re.sub(r"\W", "", (q.get("k") or ["push"])[0])[:10] or "push"
+                try:
+                    vol = float((q.get("v") or ["0.7"])[0])
+                except ValueError:
+                    vol = 0.7
+                return self.send(200, {"ok": play_btn_sound(kind, vol, (q.get("up") or ["0"])[0] == "1", (q.get("s") or ["0"])[0] == "1")})
             if p == "/api/device":                         # un appareil demande ce qu'il doit afficher
                 code = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
                 dv = st.devs.get(code)
@@ -1495,6 +1574,8 @@ def make_handler(st):
                 if dsh and dsh.get("id") in st.builtin:              # d283 : dash fourni avec l'appli -> l'editeur propose « Reinitialiser »
                     dsh = dict(dsh, _builtin=True, _modified=os.path.isfile(os.path.join(DASH_DIR, dsh["id"] + ".json")))
                 return self.send(200 if dsh else 404, dsh or {"error": "introuvable"})
+            if p == "/api/dashcats":                               # d305 : categories perso des dashs
+                return self.send(200, load_json(CATS_PATH, {}) or {"cats": [], "tags": {}})
             if p == "/api/feux":
                 return self.send(200, load_json(FEUX_PATH, {}) or {})
             if p == "/api/acc_store" and self.client_address[0] in ("127.0.0.1", "::1"):   # d289 : session du compte gardee sur CE PC (jamais envoyee ailleurs)
@@ -2516,6 +2597,11 @@ def make_handler(st):
                     else:
                         cur.pop(k, None)
                     save_json(ACC_STORE, cur)
+                return self.send(200, {"ok": True})
+            if p == "/api/dashcats":                               # d305 : {cats: [nom…], tags: {id_du_dash: [nom…]}}
+                cats = [str(c).strip()[:30] for c in (data.get("cats") or []) if str(c).strip()][:40]
+                tags = {str(k)[:120]: [c for c in (v or []) if c in cats] for k, v in (data.get("tags") or {}).items() if isinstance(v, list)}
+                save_json(CATS_PATH, {"cats": cats, "tags": {k: v for k, v in tags.items() if v}})
                 return self.send(200, {"ok": True})
             if p == "/api/feux":                                   # d284 : enregistre les positions des feux {voiture: {f: [...], r: [...]}}
                 if isinstance(data, dict):

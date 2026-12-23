@@ -8,6 +8,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>/* d296 : raccourci « ecran d'accueil » (iPhone/Safari) = CET appareil, sinon il rouvrait l'ancien accueil */
+try { const _d = new URLSearchParams(location.search).get("dev"); if (_d) document.querySelector('link[rel="manifest"]').href = "/device.webmanifest?dev=" + encodeURIComponent(_d); } catch (e) {}</script>
 <title>RSC Dashboard</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -262,6 +264,7 @@ function updateComp() {
   if (IOS && !window.RSIMNative) {     /* iPhone / iPad : pas de verrou. Dash paysage + telephone tenu en portrait -> on le tourne d'1/4 de tour ; sinon droit */
     const dashLand = orientPref === "off" ? null : ANG[orientPref] % 180 !== 0, scrLand = innerWidth > innerHeight;
     comp = dashLand === null || dashLand === scrLand ? 0 : 90;
+    try { if (comp === 90 && localStorage.getItem("opt_wc") === "g") comp = 270; } catch (e) {}   /* d298 : Wheel Center, telephone tourne dans l'autre sens */
   } else if (orientPref !== "off") {       // iPhone : pas de vrai verrou -> on tourne le dessin a l'inverse de l'ecran (meme si le verrou « a dit oui »)
     comp = ((screenAngle() - ANG[orientPref]) % 360 + 360) % 360;
     if (nativeLock && comp && innerHeight <= innerWidth === (ANG[orientPref] % 180 !== 0)) comp = 0;   // Android verrouille : rien a compenser
@@ -494,12 +497,14 @@ function devTurn(dl) {                                    // page suivante / pre
   if (DEVC) fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "page", code: DEVC, page: devPage }) }).catch(() => {});
 }
 /* d266 : l'appli du telephone s'inscrit toute seule comme appareil du PC (elle apparait dans Appareils, sans QR) */
-if (!DEVC && KIOSK && !EMBED) (async () => { try {
+/* d294 : l'appli du telephone se presente A CHAQUE ouverture avec son identifiant (garde dans l'appli) : le PC la retrouve ou la recree,
+   meme si ses ecrans ont ete supprimes ou si un autre appareil avait pris son numero. Plus jamais « aucun ecran ». */
+if ((((!DEVC || window.RSIMNative) && KIOSK) || (!DEVC && matchMedia("(pointer:coarse)").matches)) && !EMBED) (async () => { try {   /* d297 : Safari (iPhone) sans numero -> se presente aussi */
   let uid = ""; try { uid = (window.RSIMNative && RSIMNative.getPref && RSIMNative.getPref("rscUid")) || ""; } catch (e) {}      // d274 : garde dans l'appli (ne se perd plus)
   uid = uid || localStorage.getItem("rscUid") || ""; if (!uid) uid = "u" + Math.random().toString(36).slice(2, 12);
   localStorage.setItem("rscUid", uid); try { window.RSIMNative && RSIMNative.setPref && RSIMNative.setPref("rscUid", uid); } catch (e) {}
   const r = await fetch("api/devices", { method: "POST", body: JSON.stringify({ action: "auto", uid, kind: /iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios" : "android" }) });
-  const j = await r.json(); if (j && j.code) { localStorage.setItem("rsimDevSel", j.code); localStorage.setItem("rsimDev", j.code); location.replace("live.html?dev=" + j.code); }
+  const j = await r.json(); if (j && j.code) { localStorage.setItem("rsimDevSel", j.code); localStorage.setItem("rsimDev", j.code); if (j.code !== DEVC) location.replace("live.html?dev=" + j.code); }
 } catch (e) {} })();
 let devSet = null;                                          // pages perso de cet appareil pour ce jeu (liste de dashs, reglee sur le PC)
 let DEVJ = null;                                            /* d289 : derniere reponse du PC pour cet ecran (liste en cours, jeu, setKey) */
@@ -513,7 +518,7 @@ async function devPoll() {
   try {
     let qw = innerWidth, qh = innerHeight; if (comp === 90 || comp === 270) [qw, qh] = [qh, qw];
     const r = await fetch("api/device?id=" + DEVC + "&w=" + Math.round(qw) + "&h=" + Math.round(qh), { cache: "no-store" });
-    if (r.status === 404) { location.replace("device.html?dev=" + DEVC); return; }
+    if (r.status === 404) { if (KIOSK) { localStorage.removeItem("rsimDevSel"); localStorage.removeItem("rsimDev"); location.replace("live.html"); } else location.replace("device.html?dev=" + DEVC); return; }   /* ecran supprime sur le PC : l'appli se reinscrit toute seule */
     const j = await r.json(); DEVJ = j;
     if (!j.offline) try { localStorage.setItem("rsimDevInfo:" + DEVC, JSON.stringify(j)); } catch (e) { }   // reouvrable hors-ligne
     if (!j.role) { location.replace("device.html?dev=" + DEVC + "&setup"); return; }
@@ -522,6 +527,8 @@ async function devPoll() {
     if (want !== devLock) { devLock = want; devPage = 0; }
     devRev = j.rev;
     if (j.volUp || j.volDown) VOLK = { up: j.volUp || "page", down: j.volDown || "page" };
+    if (j.fb) { let wcCh = false; try { [["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"], ["wc", "d"]].forEach(([k, def]) => {   /* d301 : regles sur le PC */
+      const v = j.fb[k] || def; if (localStorage.getItem("opt_" + k) !== v) { if (k === "wc") wcCh = true; localStorage.setItem("opt_" + k, v); } }); } catch (e) {} if (wcCh) updateComp(); }
     if ("view" in j && JSON.stringify(j.view || null) !== JSON.stringify(VIEW)) { VIEW = j.view || null;
       if (!j.viewLive) try { localStorage.setItem("rscView", JSON.stringify(VIEW)); } catch (e) {}
       resize(); }
@@ -628,7 +635,7 @@ let curView = null, pageSig = "", pageChangedAt = -9, clipSeen = null, clipShowT
 /* changement d'ABS / TC / repartition de freinage : affichage en grand 1,5 s (dans le style du dash si c'est un dash SimHub) */
 let POP = null; const PREV = {};
 /* d283 : options d'affichage de cet ecran (pop-ups, alertes, ecran limiteur, attenuation phares) */
-const OPT = {}; [["popups", "on"], ["alerts", "on"], ["pitscr", "on"], ["dimlights", "on"]].forEach(([k, def]) => { let x = null; try { x = localStorage.getItem("opt_" + k); } catch (e) {} OPT[k] = x || def; });
+const OPT = {}; [["popups", "on"], ["alerts", "on"], ["pitscr", "on"], ["dimlights", "on"], ["wc", "d"], ["haptic", "2"], ["snd", "real"], ["svol", "70"], ["sndout", "tel"]].forEach(([k, def]) => { let x = null; try { x = localStorage.getItem("opt_" + k); } catch (e) {} OPT[k] = x || def; });
 const ALS = { prev: {}, cur: null };
 const isBoxDash = v => v.kind === "custom" && v.dsh && (/box/i.test(v.dsh.category || "") || /^bb/i.test(v.dsh.id || "") || v.dsh.idle === false);
 function realism(c, v, d, W, H, t) {               // ce qu'une vraie voiture fait par-dessus son ecran
@@ -738,6 +745,76 @@ function stickMove(w, x, y) {
   if (added && navigator.vibrate) navigator.vibrate(10);
   w._dirs = want;
 }
+/* d299 : retour haptique + sons des boutons (selon le type : interrupteur « tic », poussoir « clonk », bascule, cle, molette…) */
+/* d304 : sons de boutons = petits « clics » mecaniques (rafales tres courtes filtrees), sans aucune note tenue.
+   Meme calcul ici et sur le PC (server.py) -> exactement le meme son des deux cotes. */
+const BTN_EV = {
+  toggle: [[0, .0008, 2000, 9000, 1], [.0035, .0006, 3000, 10000, .6]],
+  push: [[0, .0015, 600, 4000, 1], [.004, .0008, 1500, 6000, .35]], push_up: [[0, .0008, 1500, 7000, .45]],
+  pushsq: [[0, .001, 1000, 5000, .8]], pushsq_up: [[0, .0007, 1800, 7000, .35]],
+  rocker: [[0, .001, 900, 6000, .9], [.009, .0008, 1800, 8000, .7]],
+  cover: [[0, .003, 400, 3000, .8], [.06, .0008, 2000, 9000, 1], [.0635, .0006, 3000, 10000, .5]],
+  key: [[0, .0005, 3000, 10000, .5], [.05, .0005, 3000, 10000, .5], [.1, .0005, 3000, 10000, .5], [.16, .0015, 800, 5000, 1]],
+  knob: [[0, .0004, 3500, 11000, .5]], pad: [[0, .0005, 2500, 9000, .3]] };
+BTN_EV.func = BTN_EV.pushsq; BTN_EV.func_up = BTN_EV.pushsq_up;
+function btnSynth(kind, up, soft, sr) {
+  const ev = BTN_EV[kind + (up ? "_up" : "")] || (up ? null : BTN_EV.push); if (!ev) return null;
+  const end = Math.max(...ev.map(e => e[0] + e[1] * 10)) + 0.01, out = new Float32Array(Math.ceil(end * sr));
+  let seed = 12345; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const bq = (type, f) => { const w = 2 * Math.PI * Math.min(f, sr * 0.45) / sr, al = Math.sin(w) / (2 * 0.7071), c = Math.cos(w), a0 = 1 + al;
+    const b = type === "hp" ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [(1 - c) / 2, 1 - c, (1 - c) / 2];
+    return { b0: b[0] / a0, b1: b[1] / a0, b2: b[2] / a0, a1: -2 * c / a0, a2: (1 - al) / a0, x1: 0, x2: 0, y1: 0, y2: 0 }; };
+  const run = (f, x) => { const y = f.b0 * x + f.b1 * f.x1 + f.b2 * f.x2 - f.a1 * f.y1 - f.a2 * f.y2; f.x2 = f.x1; f.x1 = x; f.y2 = f.y1; f.y1 = y; return y; };
+  for (const [t0, tau, hp, lp0, g0] of ev) {
+    const lp = soft ? lp0 * 0.6 : lp0, g = g0 * (soft ? 0.45 : 1), h = bq("hp", hp), l = bq("lp", lp), n0 = Math.round(t0 * sr), n = Math.round(tau * 10 * sr);
+    for (let i = 0; i < n; i++) { const x = (rnd() * 2 - 1) * Math.exp(-i / (tau * sr)); const y = run(l, run(h, x)); if (n0 + i < out.length) out[n0 + i] += y * g; }
+  }
+  return out;
+}
+const FB = (() => {
+  const opt = k => { try { return localStorage.getItem("opt_" + k); } catch (e) { return null; } };
+  const lvl = () => +(opt("haptic") ?? "2"), mode = () => opt("snd") || "real", vol = () => (+(opt("svol") || 70)) / 100;
+  let ac = null, ios = null;
+  const ctx = () => { if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ac = new A(); } if (ac.state === "suspended") ac.resume(); return ac; };
+  /* iPhone (Safari 18+) : pas de vibrate() ; le clic d'un interrupteur « switch » natif donne un petit retour haptique */
+  function iosTick() { try { if (!ios) { ios = document.createElement("label"); const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", "");
+      ios.appendChild(i); ios.style.cssText = "position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none"; document.body.appendChild(ios); } ios.click(); } catch (e) {} }
+  function haptic(kind) {
+    const L = lvl(); if (!L) return;
+    const base = [0, 18, 38, 70][L];                                    /* d303 : plus fort (moteur a fond, duree selon la force) */
+    const pat = kind === "key" ? [base, 45, base, 45, base * 1.6] : kind === "rocker" || kind === "cover" ? [base, 30, base] : kind === "knob" ? [Math.max(10, base * 0.6)] : [base];
+    if (window.RSIMNative && RSIMNative.vibrate) {                     // appli Android : vibreur du telephone (le WebView n'a pas navigator.vibrate)
+      let at = 0; pat.forEach((ms, i) => { if (i % 2 === 0) setTimeout(() => { try { RSIMNative.vibrate(Math.round(ms)); } catch (e) {} }, at); at += ms; }); return; }
+    if (navigator.vibrate) { try { navigator.vibrate(pat.map(Math.round)); } catch (e) {} return; }
+    const n = kind === "key" ? 3 : 1, reps = [0, 1, 2, 4][L];          // iPhone : la force = nombre de « tics » enchaines
+    for (let k = 0; k < n * reps; k++) setTimeout(iosTick, k * (kind === "key" ? 60 : 28));
+  }
+  function sound(kind, up) {
+    const m = mode(); if (m === "off") return;
+    const where = opt("sndout") || "tel";
+    if (where !== "tel") { try { fetch("api/btnsound?k=" + kind + "&v=" + vol().toFixed(2) + (m === "soft" ? "&s=1" : "") + (up ? "&up=1" : ""), { cache: "no-store" }).catch(() => {}); } catch (e) {} }
+    if (where === "pc") return;
+    const c = ctx(); if (!c) return;
+    const d = btnSynth(kind, up, m === "soft", c.sampleRate); if (!d) return;
+    const b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d);
+    const s = c.createBufferSource(), g = c.createGain(); g.gain.value = vol(); s.buffer = b; s.connect(g); g.connect(c.destination); s.start();
+  }
+  function kindOf(w) {
+    if (!w) return "push";
+    if (w.type === "rscbtn") { const k = ((window.RSCBTN && RSCBTN.sprites[w.model || "start_noir"]) || {}).k || "push";
+      return /^rocker/.test(k) ? "rocker" : /^knob/.test(k) ? "knob" : k === "toggle" ? "toggle" : k === "cover" ? "cover" : k === "key" ? "key" : k === "pushsq" ? "pushsq" : k === "func" ? "func" : "push"; }
+    if (w.type === "switch") return "toggle";
+    if (w.type === "dial" || w.type === "knob") return "knob";
+    if (w.type === "pad" || w.type === "stick" || w.type === "rscpadbtn" || w.type === "rscdpad") return "pad";
+    return w.style === "rocker" ? "rocker" : w.style === "kill" ? "toggle" : "push";
+  }
+  return {
+    press(w) { if (w && w.vibrate === false) return; const k = kindOf(w); haptic(k); sound(k, false); },
+    release(w) { const k = kindOf(w); if (k === "push" || k === "pushsq" || k === "func") sound(k, true); },
+    tick() { haptic("knob"); sound("knob"); },
+    test() { haptic("push"); sound("toggle"); }
+  };
+})();
 let swipe = null, shTap = null;
 cv.addEventListener("pointerdown", e => {
   longDone = false; if (!EMBED && !KIOSK && !LOCKED) pressT = setTimeout(() => { longDone = true; openMenu(); }, 700);
@@ -756,7 +833,7 @@ cv.addEventListener("pointerdown", e => {
     const w = RSIMC.hit(v.dsh, v.page, x, y);
     if (w) {
       clearTimeout(pressT); swipe = null; lastPress = { dash: v.dsh, x, y, t: performance.now() / 1000 };
-      if (w.vibrate !== false && navigator.vibrate) navigator.vibrate(25);
+      FB.press(w);                                   /* d299 : haptique + son selon le type de bouton (reglables dans le menu) */
       if (w.type === "pad") { padG[e.pointerId] = { w, x, y, x0: x, y0: y, cx: e.clientX, cy: e.clientY, t0: performance.now(), moved: false };
         if (w.mode === "mouse") { mwsOpen(); const now = performance.now(); if (now - (w._lastTap || 0) < 260) { padG[e.pointerId].drag = true; minp({ t: "btn", b: "left", down: true }); if (navigator.vibrate) navigator.vibrate(20); } }
         return; }
@@ -835,7 +912,7 @@ function release(e) {
     if (!pg.moved && performance.now() - pg.t0 < 450) { sendAct("key:" + (pg.w.tapKey || "ENTER")); pg.w._flash = { dir: "TAP", t: performance.now() / 1000 }; if (navigator.vibrate) navigator.vibrate(20); }
     return; }
   const w = held[e.pointerId]; if (!w) return;
-  delete held[e.pointerId]; w._down = false; clearInterval(w._rep);
+  delete held[e.pointerId]; w._down = false; clearInterval(w._rep); FB.release(w);
   RSIMC.pressActions(w, "up", frame).forEach(sendAct);
 }
 cv.addEventListener("pointerup", release);
